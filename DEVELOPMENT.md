@@ -14,10 +14,12 @@ The demo uses [shadcn/ui](https://ui.shadcn.com/) components under the [MIT lice
 
 ## Publishing a release
 
-Use a tag such as `v2.0.0` or `2.0.0` when publishing a [GitHub Release](https://github.com/eijil/theme-switch-light-ripple/releases/new). The release tag supplies the component version. The private demo's version is only a local build fallback.
+Run `npm run release` with an authenticated GitHub CLI to publish the current remote `main` commit as the next patch release. The command reads the latest stable version on npm and increments only the last number. Use `npm run release -- --dry-run` to print the proposed tag without creating a release.
+
+For a manual release, use a tag such as `v1.0.2` or `1.0.2` when publishing a [GitHub Release](https://github.com/eijil/theme-switch-light-ripple/releases/new). The release tag supplies the component version. The private demo's version is only a local build fallback.
 
 - A published stable release goes to the npm `latest` tag.
-- A GitHub prerelease or a version such as `v2.1.0-beta.1` goes to `next`.
+- A GitHub prerelease or a version such as `v1.0.3-beta.1` goes to `next`.
 - Drafts, tag pushes and edits do not publish. Use a new version for each release.
 - To test packaging without publishing, run [Publish Release to npm](https://github.com/eijil/theme-switch-light-ripple/actions/workflows/publish.yml) manually. Run `npm test` for the version rules.
 

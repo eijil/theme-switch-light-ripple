@@ -22,8 +22,6 @@ pnpm add theme-switch-light-ripple
 
 ## Usage
 
-The demo tracks the latest source. Version 1.0.1 supports Ripple but lacks Smooth, White and configurable light origins.
-
 Put the button inside a full-page wrapper. Keep its `data-theme` value in sync with the `theme` prop.
 
 ```jsx
@@ -79,6 +77,8 @@ For a React Server Components app, put the state and the button in a client comp
 | `ripple` | Two soft ripples gently bend text and images as they pass. |
 
 With `direction="click"`, light spreads from the point where you click or tap the button. Keyboard activation and programmatic clicks start at the center of the button.
+
+If you used the default animation in 1.0.1, set `effect="ripple"` to keep the wave. The new default is Smooth.
 
 ## Props
 

@@ -6,7 +6,8 @@ export interface LightRippleProps extends Omit<
 > {
   theme: Theme
   onChange: (theme: Theme) => void
-  effect?: 'smooth' | 'ripple'
+  /** Older effect names are supported for compatibility with 1.0.1. */
+  effect?: 'smooth' | 'ripple' | 'curtain' | 'vortex' | 'dissolve'
   palette?: 'aurora' | 'sunset' | 'lagoon' | 'nebula' | 'white'
   direction?: 'bottom' | 'top' | 'left' | 'right' | 'click'
   duration?: number

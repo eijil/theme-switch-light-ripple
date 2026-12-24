@@ -398,8 +398,7 @@ function Docs({ config }) {
         <p>
           Place the button inside a full-page wrapper with a{' '}
           <code>data-theme</code> attribute. This example follows your{' '}
-          <a href="#preview">preview settings</a>. Version 1.0.1 supports Ripple
-          but lacks Smooth, White and configurable light origins.
+          <a href="#preview">preview settings</a>.
         </p>
         <Code file="App.jsx" text={usage(config)} />
         <p>

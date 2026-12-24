@@ -1,13 +1,14 @@
 {
   "name": "light-ripple-demo",
-  "version": "1.1.0-preview.5",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build && node standalone.mjs",
     "build:package": "node pack.mjs",
-    "test": "node --test release.test.mjs"
+    "test": "node --test release.test.mjs",
+    "release": "node patch.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",

@@ -27,6 +27,7 @@ uniform vec2 viewportSize,travel,origin;
 uniform bool fromClick;
 uniform float progress,particles,day;
 uniform bool ripple,whiteLight;
+uniform int legacy;
 uniform vec3 colorA,colorB,colorC,colorD;
 
 float gauss(float d,float width){float x=d/width;return exp(-x*x);}
@@ -34,6 +35,11 @@ float hash(vec2 p){
   vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
   a+=dot(a,a.yzx+33.33);
   return fract((a.x+a.y)*a.z);
+}
+float noise(vec2 q){
+ vec2 i=floor(q),f=fract(q); f=f*f*(3.-2.*f);
+ return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),
+   mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);
 }
 float dust(vec2 p,float cell,float seed,float t){
   vec2 q=(p-vec2(5.,90.+seed*4.)*t)/cell;
@@ -145,6 +151,72 @@ void main(){
     y=q.y*1.26;
     pull=charge*gauss(r,138.);
     p=(q-radial*(smoothstep(.27,.68,t)*54.*smoothstep(0.,85.,r)))*unit;
+  }else if(legacy>0){
+    // Explicit 1.0.1 effect names remain usable by existing callers.
+    b=14.*x+5.5*t-1.1;
+    c=23.*x-8.*t;
+    float energy=release*(1.-smoothstep(.60,.91,t));
+    float sweep=smoothstep(.28,.93,t);
+    if(legacy==1){
+      // Two folds separate from the center like a silk curtain.
+      float v=uv.y;
+      float fold=sin(v*5.3+6.*t)*.044+sin(v*10.-5.*t)*.014;
+      float axis=x-fold*energy;
+      float side=smoothstep(-.054,.054,axis)*2.-1.;
+      float distanceX=sqrt(axis*axis+.00085)+.18*v+.024*sin(9.*v+2.*t);
+      d=(distanceX-mix(-.11,.88,sweep))*size.x/unit;
+      back=d+68.+21.*cos(7.*v+5.*t);
+      vec2 normal=vec2(side,.19*cos(v*8.-t*6.));
+      float fabric=gauss(d,113.)*sin(d*.052+.42*sin(v*7.));
+      vec2 tug=normal*(14.*fabric+5.*gauss(back,44.));
+      loc=uv+unit*energy*(tug+vec2(0.,pull*10.))/size;
+      reveal=release*(1.-smoothstep(-75.,51.,d));
+      wave=energy*(.8+.2*sin(12.*v+8.*t));
+      zone=gauss(d,72.)*wave;
+      shimmer=1.-smoothstep(.53,.88,t);
+      crestColor=aurora(vec2(.55-v*.93+side*.16,d/155.),t);
+    }else if(legacy==2){
+      // A pinwheel of three soft lobes follows a twisting lens.
+      vec2 center=(uv-vec2(.5,.48))*size/unit;
+      float r=length(center);
+      float farR=length(size*vec2(.50,.52))/unit;
+      float theta=atan(center.y,center.x+.0001);
+      float angle=3.*theta+.016*r-11.*t;
+      float swirl=sin(angle)*min(r*.32,76.);
+      d=r+swirl-mix(-104.,farR+212.,sweep);
+      back=d+78.+24.*sin(angle+2.);
+      float rot=energy*(.24*gauss(d,158.)+.079*gauss(r,290.));
+      vec2 bent=mat2(cos(rot),sin(rot),-sin(rot),cos(rot))*center;
+      bent*=1.-energy*.052*gauss(d,75.);
+      loc=uv+(bent-center+vec2(0.,pull*11.))*unit/size;
+      reveal=release*(1.-smoothstep(-65.,53.,d));
+      wave=energy*(.76+.24*cos(angle+1.));
+      zone=gauss(d,83.)*energy;
+      shimmer=1.-smoothstep(.53,.85,t);
+      crestColor=aurora(vec2(.37*cos(theta+2.*t),d/160.+.29*sin(theta)),t);
+    }else if(legacy==3){
+      // A turbulent cloud dissolves into drifting grains of light.
+      vec2 q=p/unit;
+      vec2 cloud=q/150.-vec2(t*.45,t*1.9);
+      float broad=noise(cloud)+.5*noise(cloud*2.6+3.8)+.22*noise(cloud*6.7);
+      vec2 fine=mat2(.8,-.6,.6,.8)*cloud;
+      float grain=.62*noise(fine*52.)+.38*noise(cloud*87.)-.5;
+      float level=uv.y*.62+.22*abs(x)+.43*(broad-.85);
+      float field=(level-mix(-.6,1.34,sweep));
+      d=field*537.;
+      back=d+62.;
+      wave=energy;
+      zone=gauss(d,96.)*energy;
+      vec2 eddy=vec2(noise(cloud+8.7)-.5,noise(cloud+46.7)-.5);
+      loc=uv+unit*(zone*(eddy*49.+vec2(0.,19.))+vec2(0.,pull*10.))/size;
+      reveal=release*(1.-smoothstep(-.15,.16,field+grain*.078));
+      sparkle=gauss(field+.079*grain,.038)*zone;
+      shimmer=1.-smoothstep(.59,.88,t);
+      crestColor=aurora(vec2(x+.19*eddy.x,eddy.y+d/235.),t);
+    }
+    reveal=mix(reveal,1.,smoothstep(.86,.965,t));
+    vec2 edge=smoothstep(vec2(0.),vec2(.045),min(uv,1.-uv));
+    loc=mix(uv,loc,edge.x*edge.y);
   }else if(!ripple){
     float energy=release*(1.-smoothstep(.60,.91,t));
     // One continuous lens glides upward. The reveal depends only on height,
@@ -243,9 +315,9 @@ void main(){
   light+=source*gauss(x,.34)*gauss(y,8.)*flare*.85;
 
   float density=charge*gauss(x,.26)*gauss(y-(fromClick?0.:65.),128.);
-  if(ripple){
+  if(ripple||legacy>0){
     // Short broken reflections fade independently from the longer-lived refraction.
-    float sheen=wave*shimmer;
+    float sheen=wave*shimmer*(legacy==3?.47:1.);
     float glint=.5+.5*sin(b+.7*sin(c)+3.*t);
     float strand=d+9.+8.*sin(c*.65+3.*t);
     light+=sheen*crestColor*(1.03*gauss(d,70.)+.42*gauss(back,38.));
@@ -253,6 +325,7 @@ void main(){
           +.23*gauss(strand,2.7)*glint+.12*gauss(back,6.)*(1.-glint));
     col*=1.-sheen*(.064*gauss(d-45.,26.)+.048*gauss(back-20.,17.));
     density+=sheen*.19*gauss(d+28.,95.);
+    if(legacy==3)density+=1.6*sparkle+.35*zone;
   }else{
     light+=sparkle*(crestColor*.88+pearl*.14*gauss(x,.24));
     density+=sparkle*.42;
@@ -324,6 +397,10 @@ export function createOptics(canvas) {
       direction,
       origin,
     ) {
+      const legacy = origin
+        ? 0
+        : ['curtain', 'vortex', 'dissolve'].indexOf(effect) + 1
+      gl.uniform1i(loc('legacy'), legacy)
       gl.uniform1i(loc('fromClick'), origin ? 1 : 0)
       gl.uniform2fv(loc('origin'), origin ?? [0.5, 0.5])
       const travel = Object.hasOwn(directions, direction)

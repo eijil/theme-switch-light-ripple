@@ -8,7 +8,7 @@ on:
       version:
         description: Test version for a dry run (never publishes)
         required: true
-        default: v2.0.0
+        default: patch
 
 permissions:
   contents: read
@@ -36,7 +36,11 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.version }}
           RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
-        run: npm run build:package
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$RELEASE_TAG" == patch ]]; then
+            RELEASE_TAG=$(node patch.mjs --dry-run)
+          fi
+          npm run build:package
       - name: Check npm publication without uploading
         env:
           FILE: ${{ steps.pack.outputs.filename }}
