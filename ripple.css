@@ -1,0 +1,57 @@
+/* Only active for the synchronous theme commit, inside the owning container. */
+[data-lr-commit],
+[data-lr-commit] *,
+[data-lr-commit]::before,
+[data-lr-commit]::after,
+[data-lr-commit] *::before,
+[data-lr-commit] *::after {
+  transition-property: none !important;
+}
+.lr-optics {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2147483646;
+  visibility: hidden;
+  transition: none !important;
+  pointer-events: none;
+}
+
+/* No texture access is required for the reduced-fidelity path. */
+.lr-simple::view-transition-old(root),
+.lr-simple::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: lr-dim var(--lr-duration) both;
+}
+.lr-simple::view-transition-new(root) {
+  animation-name: lr-open;
+}
+@keyframes lr-dim {
+  0%,
+  100% {
+    filter: none;
+  }
+  24%,
+  55% {
+    filter: brightness(0.74) blur(1.25px);
+  }
+}
+@keyframes lr-open {
+  0%,
+  20% {
+    opacity: 0;
+    filter: brightness(1.4) blur(8px);
+    transform: translateY(8px);
+  }
+  42% {
+    opacity: 0.18;
+    filter: brightness(1.18) blur(4px);
+  }
+  82%,
+  100% {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}

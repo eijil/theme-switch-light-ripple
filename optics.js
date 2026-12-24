@@ -1,0 +1,386 @@
+export const colors = {
+  aurora: ['#0e36ff', '#7d12ff', '#03f2ff', '#ff167d'],
+  sunset: ['#e74730', '#f11856', '#ffb221', '#ff6833'],
+  lagoon: ['#075bde', '#008f92', '#15ffad', '#4ddfff'],
+  white: ['#aaaaaa', '#cecece', '#ffffff', '#eeeeee'],
+  nebula: ['#3724ff', '#9024fc', '#a295ff', '#ff42db'],
+}
+// Inward normals in WebGL coordinates. Direction names the emitting edge.
+export const directions = {
+  bottom: [0, 1],
+  top: [0, -1],
+  left: [1, 0],
+  right: [-1, 0],
+}
+const vertex = `
+attribute vec2 pos;
+varying vec2 screenUV;
+void main(){
+  gl_Position=vec4(pos,0.,1.);
+  screenUV=pos*.5+.5;
+}`
+const fragment = `
+precision highp float;
+varying vec2 screenUV;
+uniform sampler2D beforePage,afterPage;
+uniform vec2 viewportSize,travel,origin;
+uniform bool fromClick;
+uniform float progress,particles,day;
+uniform bool ripple,whiteLight;
+uniform vec3 colorA,colorB,colorC,colorD;
+
+float gauss(float d,float width){float x=d/width;return exp(-x*x);}
+float hash(vec2 p){
+  vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+  a+=dot(a,a.yzx+33.33);
+  return fract((a.x+a.y)*a.z);
+}
+float dust(vec2 p,float cell,float seed,float t){
+  vec2 q=(p-vec2(5.,90.+seed*4.)*t)/cell;
+  vec2 tile=floor(q);
+  float z=hash(tile+seed);
+  vec2 xy=(fract(q)-.12-.76*vec2(hash(tile+1.),hash(tile+23.)))*cell;
+  float l=length(xy)/(.38+.84*z*z);
+  float glint=.64+.36*sin(15.*t+52.*z);
+  return z*z*z*z*glint*(1.3*gauss(l,1.)+.17*gauss(l,2.8));
+}
+float rebound(float t,float delay){
+  float load=smoothstep(.035,.315,t-delay);
+  float elapsed=max(t-.315-delay,0.);
+  float phase=22.*elapsed;
+  float spring=exp(-10.5*elapsed)*(cos(phase)+(10.5/22.)*sin(phase));
+  return load*spring*(1.-smoothstep(.17,.27,elapsed));
+}
+vec3 glass(sampler2D tex,vec2 xy,float blur){
+  vec3 mid=texture2D(tex,xy).rgb;
+  if(blur>.08){
+    vec2 dx=vec2(blur/viewportSize.x,0.),dy=vec2(0.,blur/viewportSize.y);
+    mid=mid*.2+.125*(texture2D(tex,xy+dx).rgb+texture2D(tex,xy-dx).rgb+
+      texture2D(tex,xy+dy).rgb+texture2D(tex,xy-dy).rgb)
+      +.075*(texture2D(tex,xy+dx+dy).rgb+texture2D(tex,xy+dx-dy).rgb+
+      texture2D(tex,xy-dx+dy).rgb+texture2D(tex,xy-dx-dy).rgb);
+  }
+  return mid;
+}
+
+// Broad, overlapping light sources move independently of the ripple's silhouette.
+// Sample in the interior as well as the wake, so the color flows through the light.
+vec3 aurora(vec2 q, float t){
+  float phase=(t-.32)*8.;
+  float u=q.x+.054*sin(phase+q.y*3.2)+.03*sin(q.y*5.7-phase);
+  float v=q.y+.22*sin(q.x*13.+phase)+.09*cos(23.*q.x-1.4*phase);
+  vec3 blue=colorA, violet=colorB, aqua=colorC, rose=colorD;
+  float pool=.5+.5*sin(9.*u-2.3*v+phase);
+  vec3 hue=mix(blue,violet,pool);
+  float cyan=gauss(u+.145-.053*sin(phase),.159)*gauss(v-.1,.76);
+  cyan+=.77*gauss(u-.29+.07*cos(phase),.11)*gauss(v+.15,.51);
+  float pink=gauss(u-.078-.058*cos(phase),.131)*gauss(v-.16,.57);
+  pink+=.69*gauss(u+.32+.02*sin(phase),.104)*gauss(v+.38,.55);
+  hue=mix(hue,aqua,clamp(cyan*1.15,0.,1.));
+  hue=mix(hue,rose,clamp(pink*1.12,0.,1.));
+  return hue;
+}
+
+void main(){
+  // Work in an edge-relative frame. Particle drift, the spring and the
+  // reveal all follow local +Y, regardless of which edge emits the light.
+  vec2 along=vec2(travel.y,-travel.x);
+  mat2 axes=mat2(along,travel);
+  vec2 uv=(screenUV-.5)*axes+.5;
+  vec2 size=abs(viewportSize*axes);
+  float t=progress;
+  float unit=clamp(min(size.x/920.,size.y/730.),.54,1.6);
+  vec2 p=(uv-vec2(.5,0.))*size;
+  float x=uv.x-.5, y=p.y/unit;
+  float gather=smoothstep(.0,.32,t);
+  float release=smoothstep(.265,.39,t);
+  float flash=gauss(t-.32,.113);
+  float charge=gather*(1.-smoothstep(.33,.66,t));
+  float dim=smoothstep(.0,.18,t)*(1.-smoothstep(.38,.89,t));
+
+  float pull=charge*gauss(x,.35-.13*gather)*gauss(y,166.);
+  float zone,reveal,shimmer;
+  vec3 crestColor;
+  vec2 loc;
+  float sparkle=0.;
+  float b=0.,c=0.,d=0.,back=0.,wave=0.;
+  if(fromClick){
+    // Work in physical page distances to keep a point source symmetric
+    // on wide and tall screens. The farthest corner sets the travel time.
+    vec2 q=(screenUV-origin)*viewportSize/unit;
+    float r=length(q);
+    vec2 radial=q/max(r,1.);
+    float farR=length(max(origin,1.-origin)*viewportSize)/unit;
+    float u=r/farR;
+    float advance=smoothstep(.22,.95,t);
+    float radius=mix(-.085,1.24,advance)*farR;
+    float local=1.-smoothstep(.0,290.,r);
+    vec2 normal=radial*smoothstep(0.,64.,r);
+    float motion=release*(1.-smoothstep(.59,.90,t));
+    // A low, irregular ripple breaks up the edge without a hard iris.
+    b=q.x*.014+q.y*.008+5.5*t;
+    c=q.y*.02-q.x*.006-6.8*t;
+    float drift=(19.*sin(b)+10.*cos(c))*smoothstep(0.,130.,r);
+    d=r-radius-(ripple?drift:0.);
+    back=d+65.+9.*sin(c);
+    float width=ripple?mix(75.,.22*farR,smoothstep(.39,.74,t)):.205*farR;
+    reveal=release*(1.-smoothstep(-width,width,d));
+    shimmer=1.-smoothstep(.39,.68,t);
+    wave=ripple?motion*(.32+.33*(.5+.5*cos(b+.5*sin(c)))):0.;
+    zone=gauss(d,ripple?88.:.16*farR)*motion;
+    float bend=-11.*zone;
+    if(ripple){
+      float lens=gauss(d-31.,41.)-gauss(d+30.,38.);
+      float wake=gauss(back-17.,32.)-gauss(back+33.,36.);
+      bend=motion*(11.*lens+4.8*wake);
+    }else{
+      sparkle=zone*shimmer*.78;
+    }
+    float tug=13.*local*rebound(t,.10*u);
+    vec2 edge=smoothstep(vec2(0.),vec2(.038),min(screenUV,1.-screenUV));
+    loc=screenUV+normal*(bend+tug)*unit*edge.x*edge.y/viewportSize;
+    crestColor=aurora(vec2((q.x+.47*q.y)/780.,d/206.),t);
+    // Reuse the edge lighting in a compact frame centered on the actual tap.
+    x=q.x/520.;
+    y=q.y*1.26;
+    pull=charge*gauss(r,138.);
+    p=(q-radial*(smoothstep(.27,.68,t)*54.*smoothstep(0.,85.,r)))*unit;
+  }else if(!ripple){
+    float energy=release*(1.-smoothstep(.60,.91,t));
+    // One continuous lens glides upward. The reveal depends only on height,
+    // so the light can broaden without creating a crest or a trailing echo.
+    float lift=smoothstep(.19,.97,t);
+    float offset=uv.y-mix(-.14,1.26,lift);
+    float width=mix(.15,.245,smoothstep(.3,.73,t));
+    float beam=gauss(x,mix(.23,.55,smoothstep(.28,.59,t)));
+    reveal=release*(1.-smoothstep(-width,width,offset));
+    zone=gauss(offset,width*.89)*energy;
+    // The foot of the page stretches down into the light. A gradual
+    // release starts as the glow lifts, slightly later higher up the page.
+    float foot=1.-smoothstep(.0,.56,uv.y);
+    float stretch=rebound(t,.105*uv.y);
+    float weight=foot*(.54+.46*gauss(x,.32));
+    float depth=clamp(size.y*.019,9.,17.)*mix(.78,1.,smoothstep(370.,920.,size.x));
+    // Positive sample offsets displace the rendered content downwards.
+    // Ease out the vertical lens near the foot to avoid doubling the rebound.
+    vec2 magnify=vec2(-x*18.,-13.*smoothstep(.02,.46,uv.y))*zone*(.72+.28*beam);
+    magnify*=1.-smoothstep(.76,.925,uv.y);
+    vec2 stretchPx=vec2(x*.32,1.)*weight*depth*stretch;
+    loc=uv+(magnify*unit+stretchPx)/size;
+    shimmer=1.-smoothstep(.42,.70,t);
+    sparkle=zone*beam*shimmer;
+    vec3 base=mix(colorA,colorB,smoothstep(-.31,.26,x));
+    vec3 sky=mix(base,colorC,.85*gauss(x+.14-.05*lift,.155));
+    crestColor=mix(sky,colorD,.8*gauss(x-.095-.14*lift,.16));
+    // Keep the very first and last frames aligned, including on narrow screens.
+    reveal=mix(reveal,1.,smoothstep(.86,.965,t));
+    vec2 edge=smoothstep(vec2(0.),vec2(.045),min(uv,1.-uv));
+    loc=mix(uv,loc,edge.x*edge.y);
+  }else{
+    float h=size.y/unit;
+    // Two swells crossing at different velocities carry a single, gently curling front.
+    float rise=smoothstep(.27,.955,t)*1.15;
+    float a=8.3*x-6.8*t+3.4;
+    b=14.*x+5.5*t-1.1;
+    c=23.*x-8.*t;
+    const float amplitude=.70;
+    float swell=amplitude*(48.*sin(a)+25.*sin(b)+8.*sin(c));
+    float slope=amplitude*(398.4*cos(a)+350.*cos(b)+184.*cos(c));
+    float reach=mix(.145,.64,smoothstep(.29,.55,t));
+    float patch=gauss(x+.036*sin(t*9.),reach);
+    float start=smoothstep(.26,.43,t);
+    float crest=h*rise-10.+swell*start-92.*(1.-patch);
+    d=y-crest;
+    back=d+73.+amplitude*(18.*sin(b+.5)+12.*cos(a));
+    wave=release*(1.-smoothstep(.47,.82,t))*patch;
+    vec2 n=normalize(vec2(-slope*unit/size.x*start,1.));
+    float lens=gauss(d-30.,42.)-gauss(d+33.,37.);
+    float wake=gauss(back-13.,31.)-gauss(back+38.,36.);
+    float bend=.75*wave*(17.*lens+7.5*wake);
+    zone=gauss(d,78.)*wave;
+    vec2 warp=unit*(n*bend+normalize(p+vec2(0.,size.y*.28))*pull*13.);
+    loc=uv+warp/size;
+
+    // A wider, staggered blend follows the reflections. Pixels already revealed stay in the new theme.
+    float diffuse=smoothstep(.44,.71,t);
+    float spread=mix(64.,h*.31,diffuse);
+    float drift=(d+10.)*(1.-diffuse)+(y-h*rise+amplitude*23.*sin(a))*diffuse;
+    reveal=release*(1.-smoothstep(-52.-.32*spread,.56*spread,drift-h*.19*diffuse));
+    shimmer=1.-smoothstep(.19,.55,rise);
+    crestColor=aurora(vec2(x,(d+20.)/143.),t);
+  }
+  // Only transform the displacement back. Sample both page textures upright.
+  if(!fromClick)loc=screenUV+axes*(loc-uv);
+  float blur=unit*(dim*.97+pull*3.25+zone*.85);
+  vec3 col;
+  if(reveal>.999)col=glass(afterPage,loc,blur*.53);
+  else if(reveal<.001)col=glass(beforePage,loc,blur);
+  else col=mix(glass(beforePage,loc,blur),glass(afterPage,loc,blur*.53),reveal);
+  // Keep the upper part of the transition neutral as the colored reflections fade.
+  vec3 source=aurora(vec2(x,y/190.),t);
+  vec3 ambient=whiteLight?vec3(.65):vec3(.5,.62,.95);
+  vec3 tint=mix(ambient,crestColor,shimmer);
+  float mixing=4.*reveal*(1.-reveal);
+  col=mix(col,col*(.61+.39*tint),mixing*.62);
+  col*=1.-dim*mix(.245,.27,day)*(1.-.78*reveal);
+  col=mix(col,tint*.12,dim*.075*(1.-reveal));
+
+  // A small white-hot center, with room around it for the moving colors.
+  vec3 pearl=mix(tint,vec3(1.),.75);
+  float glow=gauss(x,.305)*gauss(y,184.)*charge;
+  // Keep the extra exposure at the source. The leading edge and the
+  // handoff to the live page retain their original brightness.
+  float flare=flash*charge;
+  float core=gauss(x,.16-.085*gather+.081*flash)*gauss(y,34.+39.*flash);
+  vec3 light=source*glow*(whiteLight?1.23+day*.14:1.84+day*.12);
+  float halo=gauss(x,.248)*gauss(y,121.)*flare;
+  light+=mix(source,vec3(1.),.27)*halo*(whiteLight?.95:.72);
+  light+=vec3(1.)*flare*gauss(x,.224)*gauss(y,28.)*1.55;
+  light+=source*charge*.67*gauss(x,.31)*gauss(y-36.-(ripple?15.*sin(15.*x+8.*t):0.),45.);
+  col=mix(col,col*(.55+.45*source),glow*.57);
+  light+=mix(source,vec3(1.),.69)*(charge+flare*1.76)*core;
+  light+=vec3(1.)*gauss(x,.126)*gauss(y,26.)*charge*2.;
+  light+=source*gauss(x,.34)*gauss(y,8.)*flare*.85;
+
+  float density=charge*gauss(x,.26)*gauss(y-(fromClick?0.:65.),128.);
+  if(ripple){
+    // Short broken reflections fade independently from the longer-lived refraction.
+    float sheen=wave*shimmer;
+    float glint=.5+.5*sin(b+.7*sin(c)+3.*t);
+    float strand=d+9.+8.*sin(c*.65+3.*t);
+    light+=sheen*crestColor*(1.03*gauss(d,70.)+.42*gauss(back,38.));
+    light+=sheen*pearl*((.12+.81*glint*glint)*gauss(d,3.+7.*glint)
+          +.23*gauss(strand,2.7)*glint+.12*gauss(back,6.)*(1.-glint));
+    col*=1.-sheen*(.064*gauss(d-45.,26.)+.048*gauss(back-20.,17.));
+    density+=sheen*.19*gauss(d+28.,95.);
+  }else{
+    light+=sparkle*(crestColor*.88+pearl*.14*gauss(x,.24));
+    density+=sparkle*.42;
+  }
+  if(density>.005&&particles>.0){
+    vec2 dustUV=p/unit;
+    if(fromClick)dustUV.y+=126.*t;
+    float specks=dust(dustUV,15.,3.,t)+dust(dustUV,22.,11.,t);
+    light+=pearl*specks*density*2.2;
+  }
+  col=1.-(1.-col)*exp(-light);
+  col+=(hash(gl_FragCoord.xy)-.5)*dim*.009;
+  gl_FragColor=vec4(col,1.);
+}`
+
+export function createOptics(canvas) {
+  const gl = canvas.getContext('webgl', {
+    alpha: false,
+    antialias: false,
+    depth: false,
+  })
+  if (!gl) return null
+  const program = gl.createProgram()
+  for (const [type, src] of [
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
+  ]) {
+    const sh = gl.createShader(type)
+    gl.shaderSource(sh, src)
+    gl.compileShader(sh)
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS))
+      throw Error(gl.getShaderInfoLog(sh))
+    gl.attachShader(program, sh)
+    gl.deleteShader(sh)
+  }
+  gl.linkProgram(program)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+    throw Error(gl.getProgramInfoLog(program))
+  gl.useProgram(program)
+  const buffer = gl.createBuffer()
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+  gl.bufferData(
+    gl.ARRAY_BUFFER,
+    new Float32Array([-1, -1, 3, -1, -1, 3]),
+    gl.STATIC_DRAW,
+  )
+  const id = gl.getAttribLocation(program, 'pos')
+  gl.enableVertexAttribArray(id)
+  gl.vertexAttribPointer(id, 2, gl.FLOAT, false, 0, 0)
+  const loc = (k) => gl.getUniformLocation(program, k)
+  const progress = loc('progress')
+  const textures = ['beforePage', 'afterPage'].map((key, i) => {
+    gl.uniform1i(loc(key), i)
+    return gl.createTexture()
+  })
+  function bind(i) {
+    gl.activeTexture(gl.TEXTURE0 + i)
+    gl.bindTexture(gl.TEXTURE_2D, textures[i])
+  }
+  return {
+    setup(
+      images,
+      width,
+      height,
+      isDay,
+      particles,
+      effect,
+      palette,
+      direction,
+      origin,
+    ) {
+      gl.uniform1i(loc('fromClick'), origin ? 1 : 0)
+      gl.uniform2fv(loc('origin'), origin ?? [0.5, 0.5])
+      const travel = Object.hasOwn(directions, direction)
+        ? directions[direction]
+        : directions.bottom
+      gl.uniform2fv(loc('travel'), travel)
+      gl.uniform1i(loc('whiteLight'), palette === 'white' ? 1 : 0)
+      gl.uniform1i(loc('ripple'), effect === 'ripple' ? 1 : 0)
+      const stops = Object.hasOwn(colors, palette)
+        ? colors[palette]
+        : colors.aurora
+      stops.forEach((hex, i) => {
+        const rgb = hex
+          .slice(1)
+          .match(/../g)
+          .map((v) => parseInt(v, 16) / 255)
+        gl.uniform3fv(loc(['colorA', 'colorB', 'colorC', 'colorD'][i]), rgb)
+      })
+      gl.viewport(0, 0, canvas.width, canvas.height)
+      gl.uniform2f(loc('viewportSize'), width, height)
+      gl.uniform1f(loc('day'), +isDay)
+      gl.uniform1f(loc('particles'), +particles)
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+      images.forEach((im, i) => {
+        bind(i)
+        for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+          gl.texParameteri(gl.TEXTURE_2D, param, gl.CLAMP_TO_EDGE)
+        for (const param of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
+          gl.texParameteri(gl.TEXTURE_2D, param, gl.LINEAR)
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im)
+      })
+      if (gl.getError() !== gl.NO_ERROR) throw Error('Texture upload failed')
+    },
+    draw(t) {
+      gl.uniform1f(progress, t)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+    },
+    release() {
+      textures.forEach((_, i) => {
+        bind(i)
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          0,
+          gl.RGBA,
+          1,
+          1,
+          0,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          null,
+        )
+      })
+    },
+    dispose() {
+      textures.forEach((x) => gl.deleteTexture(x))
+      gl.deleteBuffer(buffer)
+      gl.deleteProgram(program)
+    },
+  }
+}
