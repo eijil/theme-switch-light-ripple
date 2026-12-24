@@ -101,4 +101,5 @@ The component handles clicks internally and accepts other native button props su
 - Hold Shift while clicking to preview the transition at one-third speed. The component skips animation when reduced motion is enabled.
 - LightRipple takes two local snapshots of the nearest `[data-theme]` wrapper and uses WebGL to refract the visible region. If snapshot rendering or WebGL fails, the component uses a simpler browser view transition when available or switches immediately.
 - Cross-origin assets, external fonts, iframes, video, canvas and live content may be missing or look different in the snapshots. Mark sticky headers with `data-ripple-sticky`. Use `data-ripple-exclude` to omit elements from the snapshots.
+- Multiple switches share one fixed canvas outside the page layout. The canvas fits the visible area between scrollbars. LightRipple leaves page scrolling enabled and ignores additional clicks while a transition is running.
 - Scrolling or resizing ends the transition early so the page stays aligned.

@@ -1,10 +1,11 @@
 import React, { useEffect, useRef } from 'react'
-import { createPortal, flushSync } from 'react-dom'
+import { flushSync } from 'react-dom'
 import { createOptics } from './optics.js'
 import './ripple.css'
 
 // Render two isolated copies of the visible viewport. No live theme mutation during capture.
-async function pageImages(element, themes, w, h, scale) {
+async function pageImages(element, themes, bounds, scale) {
+  const { width: w, height: h } = bounds
   const copy = element.cloneNode(true)
   copy
     .querySelectorAll('script,iframe,[data-ripple-exclude]')
@@ -19,7 +20,10 @@ async function pageImages(element, themes, w, h, scale) {
           : ''
       return rule.cssText.replace(
         /(\d*\.?\d+)(vw|vh)\b/g,
-        (_, n, u) => (Number(n) * (u === 'vw' ? w : h)) / 100 + 'px',
+        (_, n, u) =>
+          (Number(n) * (u === 'vw' ? window.innerWidth : window.innerHeight)) /
+            100 +
+          'px',
       )
     }).join('\n')
   }
@@ -37,7 +41,7 @@ async function pageImages(element, themes, w, h, scale) {
   viewport.append(styles, copy)
   const rect = element.getBoundingClientRect()
   viewport.style.cssText =
-    'position:relative;overflow:hidden;width:100%;height:100%'
+    'position:relative;overflow:clip;width:100%;height:100%;margin:0;padding:0;border:0'
   for (const prop of [
     'fontFamily',
     'fontSize',
@@ -50,14 +54,17 @@ async function pageImages(element, themes, w, h, scale) {
     'fontFeatureSettings',
   ])
     viewport.style[prop] = base[prop]
-  copy.style.cssText +=
-    ';position:absolute;left:' +
-    rect.left +
-    'px;top:' +
-    rect.top +
-    'px;width:' +
-    rect.width +
-    'px'
+  // Both rectangles are in client coordinates. Keep the measured border box
+  // even when the wrapper has padding, margins or a left scrollbar gutter.
+  Object.assign(copy.style, {
+    position: 'absolute',
+    inset: 'auto',
+    margin: '0',
+    boxSizing: 'border-box',
+    left: rect.left - bounds.left + 'px',
+    top: rect.top - bounds.top + 'px',
+    width: rect.width + 'px',
+  })
   // Re-position sticky elements at their actual on-screen locations inside the snapshot.
   const originals = element.querySelectorAll('[data-ripple-sticky]')
   copy.querySelectorAll('[data-ripple-sticky]').forEach((node, i) => {
@@ -85,6 +92,54 @@ async function pageImages(element, themes, w, h, scale) {
   )
 }
 
+// Keep one out-of-flow surface for all mounted switches. Never insert or
+// remove page nodes on click, even if the app has not loaded the stylesheet.
+let shared
+function createOverlay() {
+  const canvas = document.createElement('canvas')
+  canvas.className = 'lr-optics'
+  canvas.setAttribute('aria-hidden', 'true')
+  canvas.setAttribute('data-ripple-exclude', '')
+  canvas.width = canvas.height = 1
+  canvas.style.cssText = `
+    position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
+    display:block;margin:0;padding:0;border:0;contain:strict;pointer-events:none;
+    z-index:2147483646;visibility:hidden;transition:none!important;`
+  document.body.append(canvas)
+  const overlay = { canvas, renderer: null, job: null, users: 0, dispose }
+  function init() {
+    try {
+      overlay.renderer = createOptics(canvas)
+    } catch (error) {
+      console.warn(error)
+    }
+  }
+  function stop() {
+    overlay.job?.finish()
+  }
+  function lost(event) {
+    event.preventDefault()
+    stop()
+    overlay.renderer = null
+  }
+  const media = matchMedia('(prefers-reduced-motion: reduce)')
+  const events = ['resize', 'scroll', 'pagehide']
+  events.forEach((k) => window.addEventListener(k, stop))
+  media.addEventListener('change', stop)
+  canvas.addEventListener('webglcontextlost', lost)
+  canvas.addEventListener('webglcontextrestored', init)
+  init()
+  function dispose() {
+    events.forEach((k) => window.removeEventListener(k, stop))
+    media.removeEventListener('change', stop)
+    canvas.removeEventListener('webglcontextlost', lost)
+    canvas.removeEventListener('webglcontextrestored', init)
+    overlay.renderer?.dispose()
+    canvas.remove()
+  }
+  return overlay
+}
+
 export function LightRipple({
   theme,
   onChange,
@@ -97,45 +152,26 @@ export function LightRipple({
   triggerRef,
   ...buttonProps
 }) {
-  const canvas = useRef(null)
-  const engine = useRef(null)
-  const current = useRef(null)
+  const owner = useRef(null)
   useEffect(() => {
-    const el = canvas.current
-    function init() {
-      try {
-        engine.current = createOptics(el)
-      } catch (e) {
-        console.warn(e)
-      }
-    }
-    function stop() {
-      current.current?.finish()
-    }
-    init()
-    const media = matchMedia('(prefers-reduced-motion: reduce)')
-    const events = ['resize', 'scroll', 'pagehide']
-    events.forEach((k) => window.addEventListener(k, stop))
-    media.addEventListener('change', stop)
-    el.addEventListener('webglcontextlost', stop)
-    el.addEventListener('webglcontextrestored', init)
+    const overlay = (shared ??= createOverlay())
+    owner.current = overlay
+    overlay.users++
     return () => {
-      events.forEach((k) => window.removeEventListener(k, stop))
-      media.removeEventListener('change', stop)
-      el.removeEventListener('webglcontextlost', stop)
-      el.removeEventListener('webglcontextrestored', init)
-      current.current?.finish(false)
-      engine.current?.dispose()
-      engine.current = null
+      owner.current = null
+      if (overlay.job?.owner === owner) overlay.job.finish(false)
+      if (--overlay.users === 0) {
+        overlay.dispose()
+        shared = null
+      }
     }
   }, [])
   async function toggle(e) {
-    if (current.current) return
+    const overlay = owner.current
+    if (overlay?.job) return
     const next = theme === 'light' ? 'dark' : 'light'
     const page = e.currentTarget.closest('[data-theme]')
     const ms = (e.shiftKey ? 3 : 1) * duration
-    const renderer = engine.current
-    const el = canvas.current
     // Commit under the snapshot without replaying the old theme's CSS transitions.
     let committed = false
     function commitTheme() {
@@ -152,6 +188,7 @@ export function LightRipple({
       }
     }
     if (
+      !overlay ||
       !page ||
       !Number.isFinite(ms) ||
       ms <= 0 ||
@@ -168,21 +205,26 @@ export function LightRipple({
       const root = document.documentElement
       root.classList.add('lr-simple')
       root.style.setProperty('--lr-duration', ms + 'ms')
-      const tr = document.startViewTransition(commitTheme)
-      const job = { finish: () => tr.skipTransition() }
-      current.current = job
+      const tr = document.startViewTransition(() => {
+        if (owner.current === overlay) commitTheme()
+      })
+      const job = { owner, finish: () => tr.skipTransition() }
+      overlay.job = job
       tr.finished.finally(() => {
         root.classList.remove('lr-simple')
         root.style.removeProperty('--lr-duration')
-        if (current.current === job) current.current = null
+        if (overlay.job === job) overlay.job = null
       })
     }
-    if (!renderer) {
+    const { canvas: el, renderer } = overlay
+    // A fixed surface excludes classic scrollbars, unlike window.innerWidth.
+    // Use its exact box for capture, pointer coordinates and WebGL.
+    const bounds = el.getBoundingClientRect()
+    const { width: w, height: h } = bounds
+    if (!renderer || !w || !h) {
       fallback()
       return
     }
-    const w = innerWidth,
-      h = innerHeight
     // Measure before awaiting snapshots. Client coordinates and the overlay
     // both use viewport pixels, including after scrolling and on HiDPI screens.
     let origin = null
@@ -191,16 +233,17 @@ export function LightRipple({
       const x = e.detail ? e.clientX : box.left + box.width / 2
       const y = e.detail ? e.clientY : box.top + box.height / 2
       origin = [
-        Math.min(1, Math.max(0, x / w)),
-        1 - Math.min(1, Math.max(0, y / h)),
+        Math.min(1, Math.max(0, (x - bounds.left) / w)),
+        1 - Math.min(1, Math.max(0, (y - bounds.top) / h)),
       ]
     }
     const scale = Math.min(devicePixelRatio, 2, Math.sqrt(3600000 / (w * h)))
     let frame, started
     const session = {
+      owner,
       finish(commit = true) {
-        if (current.current !== session) return
-        current.current = null
+        if (overlay.job !== session) return
+        overlay.job = null
         cancelAnimationFrame(frame)
         try {
           if (commit) commitTheme()
@@ -208,13 +251,14 @@ export function LightRipple({
           el.style.visibility = 'hidden'
           el.style.opacity = '0'
           renderer.release()
+          el.width = el.height = 1
         }
       },
     }
-    current.current = session
+    overlay.job = session
     try {
-      const images = await pageImages(page, [theme, next], w, h, scale)
-      if (current.current !== session) return
+      const images = await pageImages(page, [theme, next], bounds, scale)
+      if (overlay.job !== session) return
       el.width = Math.round(w * scale)
       el.height = Math.round(h * scale)
       renderer.setup(
@@ -239,7 +283,7 @@ export function LightRipple({
         // short blend also masks antialiasing and hover differences in the SVG.
         if (t >= 0.82 && !committed) {
           commitTheme()
-          if (current.current !== session) return
+          if (overlay.job !== session) return
         }
         renderer.draw(t)
         const fade = Math.min(1, ((1 - t) * ms) / Math.min(ms * 0.1, 150))
@@ -249,28 +293,15 @@ export function LightRipple({
       }
       frame = requestAnimationFrame(draw)
     } catch (error) {
-      if (current.current !== session) return
+      if (overlay.job !== session) return
       console.warn('Using simplified ripple', error)
       session.finish(false)
       fallback()
     }
   }
   return (
-    <>
-      {typeof document !== 'undefined' &&
-        createPortal(
-          <canvas
-            width="1"
-            height="1"
-            ref={canvas}
-            className="lr-optics"
-            aria-hidden="true"
-          />,
-          document.body,
-        )}
-      <button ref={triggerRef} type="button" {...buttonProps} onClick={toggle}>
-        {children}
-      </button>
-    </>
+    <button ref={triggerRef} type="button" {...buttonProps} onClick={toggle}>
+      {children}
+    </button>
   )
 }

@@ -7,17 +7,6 @@
 [data-lr-commit] *::after {
   transition-property: none !important;
 }
-.lr-optics {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 2147483646;
-  visibility: hidden;
-  transition: none !important;
-  pointer-events: none;
-}
-
 /* No texture access is required for the reduced-fidelity path. */
 .lr-simple::view-transition-old(root),
 .lr-simple::view-transition-new(root) {

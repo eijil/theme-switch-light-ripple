@@ -474,20 +474,6 @@ function App() {
     }
   })
   const [menu, setMenu] = useState(false)
-  const trigger = useRef(null)
-  function switchFromHeader(event) {
-    // Forward the original viewport position, even when the hero is offscreen.
-    const box = event.currentTarget.getBoundingClientRect()
-    trigger.current?.dispatchEvent(
-      new MouseEvent('click', {
-        bubbles: true,
-        shiftKey: event.shiftKey,
-        detail: 1,
-        clientX: event.detail ? event.clientX : box.left + box.width / 2,
-        clientY: event.detail ? event.clientY : box.top + box.height / 2,
-      }),
-    )
-  }
   return (
     <div id="preview" className="site" data-theme={theme}>
       <header data-ripple-sticky="">
@@ -515,17 +501,18 @@ function App() {
                 </span>
               </a>
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={switchFromHeader}
+            <LightRipple
+              theme={theme}
+              onChange={setTheme}
+              {...config}
+              className={buttonVariants({ variant: 'ghost', size: 'icon' })}
               title="Switch theme. Shift-click for slow motion."
               aria-label="Toggle light and dark mode"
               aria-describedby="slow-motion-hint"
             >
               <Sun className="sun" />
               <Moon className="moon" />
-            </Button>
+            </LightRipple>
             <Button
               variant="ghost"
               size="icon"
@@ -550,7 +537,6 @@ function App() {
             </p>
             <div className="actions">
               <LightRipple
-                triggerRef={trigger}
                 theme={theme}
                 onChange={setTheme}
                 {...config}
