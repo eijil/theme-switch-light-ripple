@@ -5,7 +5,6 @@ import {
   Sun,
   Moon,
   Eclipse,
-  Download,
   ArrowDown,
   Check,
   Copy,
@@ -40,7 +39,6 @@ import { Separator } from '@/components/ui/separator'
 import { LightRipple } from './LightRipple'
 import { colors } from './optics'
 import { Ribbons } from './Ribbons'
-import archive from './theme-switch-light-ripple-1.1.0-preview.5.tgz?url&inline'
 import './demo.css'
 
 const effects = [
@@ -182,19 +180,6 @@ function Logo() {
       </svg>
       LightRipple
     </a>
-  )
-}
-function GetPackage() {
-  return (
-    <Button asChild variant="outline">
-      <a
-        href={archive}
-        download="theme-switch-light-ripple-1.1.0-preview.5.tgz"
-      >
-        <Download data-icon="inline-start" />
-        Download
-      </a>
-    </Button>
   )
 }
 function CopyButton({ text }) {
@@ -394,36 +379,16 @@ function Docs({ config }) {
       <section id="install">
         <h2>Installation</h2>
         <p>LightRipple requires React and React DOM 18 or later.</p>
-        <Tabs defaultValue="local">
-          <TabsList aria-label="Installation method">
-            <TabsTrigger value="local">Preview</TabsTrigger>
-            <TabsTrigger value="npm">npm · Stable</TabsTrigger>
+        <Tabs defaultValue="npm" className="installation">
+          <TabsList aria-label="Package manager">
+            <TabsTrigger value="npm">npm</TabsTrigger>
+            <TabsTrigger value="pnpm">pnpm</TabsTrigger>
           </TabsList>
-          <TabsContent value="local">
-            <div className="package">
-              <GetPackage />
-              <code>theme-switch-light-ripple-1.1.0-preview.5.tgz</code>
-            </div>
-            <p>
-              Save the download next to <code>package.json</code> and run this
-              command in your project directory.
-            </p>
-            <Code text="npm install ./theme-switch-light-ripple-1.1.0-preview.5.tgz" />
-          </TabsContent>
           <TabsContent value="npm">
-            <p>
-              Install{' '}
-              <a
-                href="https://www.npmjs.com/package/theme-switch-light-ripple"
-                target="_blank"
-                rel="noreferrer"
-              >
-                theme-switch-light-ripple
-              </a>{' '}
-              from npm. For the effects, palettes and directions shown here, use
-              the preview package.
-            </p>
             <Code text="npm install theme-switch-light-ripple" />
+          </TabsContent>
+          <TabsContent value="pnpm">
+            <Code text="pnpm add theme-switch-light-ripple" />
           </TabsContent>
         </Tabs>
       </section>
@@ -433,7 +398,8 @@ function Docs({ config }) {
         <p>
           Place the button inside a full-page wrapper with a{' '}
           <code>data-theme</code> attribute. This example follows your{' '}
-          <a href="#preview">preview settings</a>.
+          <a href="#preview">preview settings</a>. Version 1.0.1 supports Ripple
+          but lacks Smooth, White and configurable light origins.
         </p>
         <Code file="App.jsx" text={usage(config)} />
         <p>

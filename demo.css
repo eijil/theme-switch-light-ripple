@@ -100,7 +100,6 @@ nav,
 .panel-top,
 .setting,
 .duration,
-.package,
 .source,
 .filename,
 footer a {
@@ -374,14 +373,8 @@ output {
   color: var(--foreground);
   margin: 0 3px;
 }
-.package code {
-  font-size: 13px;
-  color: var(--muted-foreground);
-}
-.package {
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 14px 0;
+.installation .codebox {
+  margin: 6px 0 0;
 }
 .table-frame,
 .codebox {
@@ -605,12 +598,6 @@ footer a {
   }
   .docs p {
     font-size: 14px;
-  }
-  .package {
-    gap: 10px;
-  }
-  .package code {
-    font-size: 11px;
   }
   .source {
     padding-inline: 12px;

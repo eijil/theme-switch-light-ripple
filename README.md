@@ -4,17 +4,25 @@
 
 An animated React theme switch for light and dark mode. A soft glow gathers at the selected edge or click position and moves across the page to reveal the next theme. Choose Smooth or Ripple and one of five color palettes.
 
-## Install the preview
-
-Download the archive from the [installation section](https://eijil.github.io/theme-switch-light-ripple/#install). Save it next to your project’s `package.json` and run the following command. The stable npm release (1.0.1) does not include Smooth, the White palette or direction controls.
-
-```sh
-npm install ./theme-switch-light-ripple-1.1.0-preview.5.tgz
-```
+## Installation
 
 Requires React and React DOM 18 or later. Includes TypeScript declarations and a small stylesheet. No Tailwind or UI library required.
 
+**npm**
+
+```sh
+npm install theme-switch-light-ripple
+```
+
+**pnpm**
+
+```sh
+pnpm add theme-switch-light-ripple
+```
+
 ## Usage
+
+The demo tracks the latest source. Version 1.0.1 supports Ripple but lacks Smooth, White and configurable light origins.
 
 Put the button inside a full-page wrapper. Keep its `data-theme` value in sync with the `theme` prop.
 

@@ -1,6 +1,13 @@
 import { build } from 'esbuild'
-import { mkdirSync, writeFileSync, copyFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync, copyFileSync, appendFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { releaseInfo } from './release.mjs'
+import manifest from './package.json' with { type: 'json' }
+
+const { version, tag } = releaseInfo(
+  process.env.RELEASE_TAG ?? manifest.version,
+  process.env.RELEASE_PRERELEASE === 'true',
+)
 mkdirSync('.pkg', { recursive: true })
 await build({
   entryPoints: ['LightRipple.jsx'],
@@ -13,7 +20,7 @@ await build({
 })
 const pkg = {
   name: 'theme-switch-light-ripple',
-  version: '1.1.0-preview.5',
+  version,
   homepage: 'https://eijil.github.io/theme-switch-light-ripple/',
   repository: {
     type: 'git',
@@ -50,6 +57,31 @@ const pkg = {
 writeFileSync('.pkg/package.json', JSON.stringify(pkg, null, 2))
 copyFileSync('README.md', '.pkg/README.md')
 copyFileSync('index.d.ts', '.pkg/index.d.ts')
-execFileSync('npm', ['pack', '--silent', '--pack-destination', '..'], {
-  cwd: '.pkg',
-})
+const [archive] = JSON.parse(
+  execFileSync('npm', ['pack', '--json', '--pack-destination', '..'], {
+    cwd: '.pkg',
+    encoding: 'utf8',
+  }),
+)
+const expected = [
+  'README.md',
+  'index.css',
+  'index.d.ts',
+  'index.js',
+  'package.json',
+]
+const actual = archive.files.map(({ path }) => path).sort()
+if (
+  actual.join() !== expected.join() ||
+  archive.name !== pkg.name ||
+  archive.version !== version
+) {
+  throw new Error('Unexpected component package contents or metadata')
+}
+console.log(`${archive.filename} (${tag}): ${actual.join(', ')}`)
+if (process.env.GITHUB_OUTPUT) {
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `filename=${archive.filename}\nversion=${version}\ntag=${tag}\nintegrity=${archive.integrity}\n`,
+  )
+}
