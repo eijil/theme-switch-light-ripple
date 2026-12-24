@@ -5,12 +5,16 @@ export const colors = {
   white: ['#aaaaaa', '#cecece', '#ffffff', '#eeeeee'],
   nebula: ['#3724ff', '#9024fc', '#a295ff', '#ff42db'],
 }
-// Inward normals in WebGL coordinates. Direction names the emitting edge.
+// Signs point inward from the named edge or corner in WebGL coordinates.
 export const directions = {
   bottom: [0, 1],
   top: [0, -1],
   left: [1, 0],
   right: [-1, 0],
+  'top-left': [1, -1],
+  'top-right': [-1, -1],
+  'bottom-left': [1, 1],
+  'bottom-right': [-1, 1],
 }
 const vertex = `
 attribute vec2 pos;
@@ -88,12 +92,13 @@ vec3 aurora(vec2 q, float t){
 }
 
 void main(){
-  // Work in an edge-relative frame. Particle drift, the spring and the
-  // reveal all follow local +Y, regardless of which edge emits the light.
-  vec2 along=vec2(travel.y,-travel.x);
-  mat2 axes=mat2(along,travel);
-  vec2 uv=(screenUV-.5)*axes+.5;
-  vec2 size=abs(viewportSize*axes);
+  // Rotate in CSS pixels so local +Y runs from the source to its opposite.
+  // Project both viewport extents onto each axis, including on square screens.
+  vec2 inward=normalize(travel*viewportSize);
+  vec2 along=vec2(inward.y,-inward.x);
+  mat2 axes=mat2(along,inward);
+  vec2 size=vec2(dot(abs(along),viewportSize),dot(abs(inward),viewportSize));
+  vec2 uv=((screenUV-.5)*viewportSize)*axes/size+.5;
   float t=progress;
   float unit=clamp(min(size.x/920.,size.y/730.),.54,1.6);
   vec2 p=(uv-vec2(.5,0.))*size;
@@ -215,7 +220,7 @@ void main(){
       crestColor=aurora(vec2(x+.19*eddy.x,eddy.y+d/235.),t);
     }
     reveal=mix(reveal,1.,smoothstep(.86,.965,t));
-    vec2 edge=smoothstep(vec2(0.),vec2(.045),min(uv,1.-uv));
+    vec2 edge=smoothstep(vec2(0.),vec2(.045),min(screenUV,1.-screenUV));
     loc=mix(uv,loc,edge.x*edge.y);
   }else if(!ripple){
     float energy=release*(1.-smoothstep(.60,.91,t));
@@ -246,7 +251,7 @@ void main(){
     crestColor=mix(sky,colorD,.8*gauss(x-.095-.14*lift,.16));
     // Keep the very first and last frames aligned, including on narrow screens.
     reveal=mix(reveal,1.,smoothstep(.86,.965,t));
-    vec2 edge=smoothstep(vec2(0.),vec2(.045),min(uv,1.-uv));
+    vec2 edge=smoothstep(vec2(0.),vec2(.045),min(screenUV,1.-screenUV));
     loc=mix(uv,loc,edge.x*edge.y);
   }else{
     float h=size.y/unit;
@@ -282,7 +287,14 @@ void main(){
     crestColor=aurora(vec2(x,(d+20.)/143.),t);
   }
   // Only transform the displacement back. Sample both page textures upright.
-  if(!fromClick)loc=screenUV+axes*(loc-uv);
+  if(!fromClick){
+    vec2 offset=axes*((loc-uv)*size);
+    if(ripple && legacy==0 && travel.x*travel.y!=0.){
+      vec2 edge=smoothstep(vec2(0.),vec2(18.),min(screenUV,1.-screenUV)*viewportSize);
+      offset*=edge.x*edge.y;
+    }
+    loc=screenUV+offset/viewportSize;
+  }
   float blur=unit*(dim*.97+pull*3.25+zone*.85);
   vec3 col;
   if(reveal>.999)col=glass(afterPage,loc,blur*.53);

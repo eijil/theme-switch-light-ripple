@@ -9,7 +9,17 @@ export interface LightRippleProps extends Omit<
   /** Older effect names are supported for compatibility with 1.0.1. */
   effect?: 'smooth' | 'ripple' | 'curtain' | 'vortex' | 'dissolve'
   palette?: 'aurora' | 'sunset' | 'lagoon' | 'nebula' | 'white'
-  direction?: 'bottom' | 'top' | 'left' | 'right' | 'click'
+  /** The edge, corner or pointer position where the light starts. */
+  direction?:
+    | 'bottom'
+    | 'top'
+    | 'left'
+    | 'right'
+    | 'top-left'
+    | 'top-right'
+    | 'bottom-left'
+    | 'bottom-right'
+    | 'click'
   duration?: number
   particles?: boolean
   triggerRef?: Ref<HTMLButtonElement>

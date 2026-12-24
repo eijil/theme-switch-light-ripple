@@ -4,18 +4,19 @@ import {
   Waves,
   Sun,
   Moon,
-  ArrowDownRight,
-  Sparkles,
+  ArrowDown,
   Check,
   Copy,
   SlidersHorizontal,
   RotateCcw,
   CodeXml,
   Sunrise,
-  PanelBottom,
-  PanelTop,
-  PanelLeft,
-  PanelRight,
+  ArrowUpLeft,
+  ArrowUpRight,
+  ArrowLeft,
+  ArrowRight,
+  ArrowDownLeft,
+  ArrowDownRight,
   MousePointerClick,
   Star,
   ArrowUp,
@@ -23,7 +24,6 @@ import {
   Menu,
   X,
 } from 'lucide-react'
-import { Switch } from 'radix-ui'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Slider } from '@/components/ui/slider'
@@ -39,8 +39,11 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { LightRipple } from './LightRipple'
 import { colors } from './optics'
-import { PreviewSwitch } from './PreviewSwitch'
+import { Ribbons } from './Ribbons'
+import { version } from './package.json'
 import './demo.css'
+
+const installCommand = `pnpm add theme-switch-light-ripple@v${version}`
 
 const effects = [
   [
@@ -64,18 +67,21 @@ const palettes = {
   white: 'White',
 }
 const origins = [
-  ['bottom', 'Bottom', PanelBottom],
-  ['top', 'Top', PanelTop],
-  ['left', 'Left', PanelLeft],
-  ['right', 'Right', PanelRight],
+  ['top-left', 'Top left', ArrowUpLeft],
+  ['top', 'Top', ArrowUp],
+  ['top-right', 'Top right', ArrowUpRight],
+  ['left', 'Left', ArrowLeft],
   ['click', 'Click', MousePointerClick],
+  ['right', 'Right', ArrowRight],
+  ['bottom-left', 'Bottom left', ArrowDownLeft],
+  ['bottom', 'Bottom', ArrowDown],
+  ['bottom-right', 'Bottom right', ArrowDownRight],
 ]
 const defaults = {
   effect: 'smooth',
   palette: 'aurora',
   direction: 'bottom',
   duration: 1650,
-  particles: true,
 }
 const links = [
   ['preview', 'Preview'],
@@ -91,7 +97,6 @@ const usage = ({
   palette,
   direction,
   duration,
-  particles,
 }) => `import { useState } from 'react'
 import { LightRipple } from 'theme-switch-light-ripple'
 import 'theme-switch-light-ripple/style.css'
@@ -109,7 +114,6 @@ export default function App() {
         palette="${palette}"
         direction="${direction}"
         duration={${duration}}
-        particles={${particles}}
       >
         Switch theme
       </LightRipple>
@@ -143,9 +147,9 @@ const props = [
   ],
   [
     'direction',
-    "'bottom' | 'top' | 'left' | 'right' | 'click'",
+    origins.map(([key]) => `'${key}'`).join(' | '),
     "'bottom'",
-    'Start at an edge or at the point where you click or tap the theme button.',
+    'Start at an edge, a corner or the point where you click or tap the theme button.',
   ],
   ['duration', 'number', '1650', 'Transition length in milliseconds.'],
   [
@@ -185,9 +189,10 @@ function Logo() {
     </a>
   )
 }
-function CopyButton({ text }) {
+function CopyButton({ text, children }) {
   const [result, setResult] = useState('')
   const timer = useRef()
+  useEffect(() => () => clearTimeout(timer.current), [])
   async function copy() {
     try {
       await navigator.clipboard.writeText(text)
@@ -206,12 +211,14 @@ function CopyButton({ text }) {
   }
   return (
     <Button
-      size="icon-sm"
-      aria-label={result || 'Copy code'}
-      title={result || 'Copy code'}
+      size={children ? 'sm' : 'icon-sm'}
+      className={children ? 'quick-install' : undefined}
+      aria-label={result || (children ? 'Copy ' + text : 'Copy code')}
+      title={result || (children ? 'Copy install command' : 'Copy code')}
       variant="ghost"
       onClick={copy}
     >
+      {children}
       {result === 'Copied' ? <Check /> : result ? <X /> : <Copy />}
     </Button>
   )
@@ -256,7 +263,7 @@ function Code({ text, file }) {
   )
 }
 function Controls({ config, setConfig }) {
-  const { effect, palette, direction, duration, particles } = config
+  const { effect, palette, direction, duration } = config
   const update = (key) => (value) =>
     value !== '' && setConfig((prev) => ({ ...prev, [key]: value }))
   return (
@@ -272,23 +279,10 @@ function Controls({ config, setConfig }) {
             Code
           </TabsTrigger>
         </TabsList>
-        <div className="panel-tools">
-          <label>
-            <Sparkles size={15} /> Particles
-            <Switch.Root
-              className="particles"
-              checked={particles}
-              onCheckedChange={update('particles')}
-              aria-label="Particles"
-            >
-              <Switch.Thumb />
-            </Switch.Root>
-          </label>
-          <Button size="sm" variant="ghost" onClick={() => setConfig(defaults)}>
-            <RotateCcw data-icon="inline-start" />
-            Reset
-          </Button>
-        </div>
+        <Button size="sm" variant="ghost" onClick={() => setConfig(defaults)}>
+          <RotateCcw data-icon="inline-start" />
+          Reset
+        </Button>
       </div>
       <Separator />
       <TabsContent value="design">
@@ -342,7 +336,7 @@ function Controls({ config, setConfig }) {
               })}
             </ToggleGroup>
           </div>
-          <div className="setting">
+          <div className="setting origin">
             <span>
               Light from{' '}
               <small>{origins.find(([key]) => key === direction)[1]}</small>
@@ -355,6 +349,26 @@ function Controls({ config, setConfig }) {
               variant="outline"
               onValueChange={update('direction')}
               aria-label="Light from"
+              onKeyDownCapture={(event) => {
+                const step = {
+                  ArrowUp: -3,
+                  ArrowDown: 3,
+                  ArrowLeft: -1,
+                  ArrowRight: 1,
+                }[event.key]
+                if (!step) return
+                const buttons = [
+                  ...event.currentTarget.querySelectorAll('button'),
+                ]
+                const i = buttons.indexOf(event.target)
+                if (i < 0) return
+                event.preventDefault()
+                event.stopPropagation()
+                const next =
+                  buttons[(i + step + buttons.length) % buttons.length]
+                next.focus({ preventScroll: true })
+                next.click()
+              }}
             >
               {origins.map(([key, name, Icon]) => (
                 <ToggleGroupItem
@@ -363,7 +377,7 @@ function Controls({ config, setConfig }) {
                   title={
                     key === 'click'
                       ? 'Start where you click or tap the theme button'
-                      : `Start at the ${key} edge`
+                      : `Start at the ${name.toLowerCase()} ${key.includes('-') ? 'corner' : 'edge'}`
                   }
                 >
                   <Icon />
@@ -600,41 +614,50 @@ function App() {
         </div>
       </header>
       <main>
-        <div className="hero">
-          <div className="hero-inner">
-            <div className="intro">
-              <h1>
-                Light<em>Ripple</em>
-              </h1>
-              <p>
-                A React theme switch that bends light and sends soft ripples
-                across your page.
-              </p>
-              <div className="actions">
-                <LightRipple
-                  theme={theme}
-                  onChange={setTheme}
-                  {...config}
-                  className={buttonVariants({ size: 'lg' })}
-                  aria-describedby="slow-motion-hint"
-                  title="Shift-click for slow motion"
-                >
-                  <Sun className="sun" data-icon="inline-start" />
-                  <Moon className="moon" data-icon="inline-start" />
-                  Switch theme
-                </LightRipple>
-                <Button asChild size="lg" variant="outline">
-                  <a href="#install">
-                    Get started
-                    <ArrowDownRight data-icon="inline-end" />
-                  </a>
-                </Button>
-              </div>
-              <small className="motion-hint" id="slow-motion-hint">
-                Hold <kbd>Shift</kbd> and click for slow motion.
-              </small>
+        <div
+          className="hero"
+          style={{
+            '--glow-blue': colors[config.palette][0],
+            '--glow-purple': colors[config.palette][1],
+            '--glow-cyan': colors[config.palette][2],
+            '--glow-pink': colors[config.palette][3],
+          }}
+        >
+          <Ribbons palette={config.palette} />
+          <div className="intro">
+            <CopyButton text={installCommand}>
+              <code>
+                pnpm add theme-switch-light-ripple<span>@v{version}</span>
+              </code>
+            </CopyButton>
+            <h1>LightRipple</h1>
+            <p>
+              A React theme switch with flowing light, particles and real-time
+              refraction.
+            </p>
+            <div className="actions">
+              <LightRipple
+                theme={theme}
+                onChange={setTheme}
+                {...config}
+                className={buttonVariants({ size: 'lg' })}
+                aria-describedby="slow-motion-hint"
+                title="Shift-click for slow motion"
+              >
+                <Sun className="sun" data-icon="inline-start" />
+                <Moon className="moon" data-icon="inline-start" />
+                Switch theme
+              </LightRipple>
+              <Button asChild size="lg" variant="outline">
+                <a href="#install">
+                  Get started
+                  <ArrowDown data-icon="inline-end" />
+                </a>
+              </Button>
             </div>
-            <PreviewSwitch theme={theme} onChange={setTheme} config={config} />
+            <small className="motion-hint" id="slow-motion-hint">
+              Hold <kbd>Shift</kbd> and click for slow motion.
+            </small>
           </div>
         </div>
         <div className="column">
