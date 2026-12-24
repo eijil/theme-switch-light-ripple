@@ -1,11 +1,11 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Waves,
   Sun,
   Moon,
-  Eclipse,
-  ArrowDown,
+  ArrowDownRight,
+  Sparkles,
   Check,
   Copy,
   SlidersHorizontal,
@@ -23,6 +23,7 @@ import {
   Menu,
   X,
 } from 'lucide-react'
+import { Switch } from 'radix-ui'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Slider } from '@/components/ui/slider'
@@ -38,7 +39,7 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { LightRipple } from './LightRipple'
 import { colors } from './optics'
-import { Ribbons } from './Ribbons'
+import { PreviewSwitch } from './PreviewSwitch'
 import './demo.css'
 
 const effects = [
@@ -74,6 +75,7 @@ const defaults = {
   palette: 'aurora',
   direction: 'bottom',
   duration: 1650,
+  particles: true,
 }
 const links = [
   ['preview', 'Preview'],
@@ -89,6 +91,7 @@ const usage = ({
   palette,
   direction,
   duration,
+  particles,
 }) => `import { useState } from 'react'
 import { LightRipple } from 'theme-switch-light-ripple'
 import 'theme-switch-light-ripple/style.css'
@@ -106,7 +109,7 @@ export default function App() {
         palette="${palette}"
         direction="${direction}"
         duration={${duration}}
-        particles
+        particles={${particles}}
       >
         Switch theme
       </LightRipple>
@@ -253,9 +256,9 @@ function Code({ text, file }) {
   )
 }
 function Controls({ config, setConfig }) {
-  const { effect, palette, direction, duration } = config
+  const { effect, palette, direction, duration, particles } = config
   const update = (key) => (value) =>
-    value && setConfig((prev) => ({ ...prev, [key]: value }))
+    value !== '' && setConfig((prev) => ({ ...prev, [key]: value }))
   return (
     <Tabs defaultValue="design" className="playground">
       <div className="panel-top">
@@ -269,10 +272,23 @@ function Controls({ config, setConfig }) {
             Code
           </TabsTrigger>
         </TabsList>
-        <Button size="sm" variant="ghost" onClick={() => setConfig(defaults)}>
-          <RotateCcw data-icon="inline-start" />
-          Reset
-        </Button>
+        <div className="panel-tools">
+          <label>
+            <Sparkles size={15} /> Particles
+            <Switch.Root
+              className="particles"
+              checked={particles}
+              onCheckedChange={update('particles')}
+              aria-label="Particles"
+            >
+              <Switch.Thumb />
+            </Switch.Root>
+          </label>
+          <Button size="sm" variant="ghost" onClick={() => setConfig(defaults)}>
+            <RotateCcw data-icon="inline-start" />
+            Reset
+          </Button>
+        </div>
       </div>
       <Separator />
       <TabsContent value="design">
@@ -297,9 +313,11 @@ function Controls({ config, setConfig }) {
             </ToggleGroup>
           </div>
           <div className="setting">
-            <span>Palette</span>
+            <span>
+              Palette <small>{palettes[palette]}</small>
+            </span>
             <ToggleGroup
-              className="choices"
+              className="choices palettes"
               type="single"
               value={palette}
               spacing={2}
@@ -310,7 +328,7 @@ function Controls({ config, setConfig }) {
               {Object.entries(palettes).map(([key, name]) => {
                 const [a, b, c, d] = colors[key]
                 return (
-                  <ToggleGroupItem key={key} value={key}>
+                  <ToggleGroupItem key={key} value={key} title={name}>
                     <i
                       className="swatch"
                       data-palette={key}
@@ -318,14 +336,17 @@ function Controls({ config, setConfig }) {
                         background: `radial-gradient(at 26% 15%,${c},transparent 65%),radial-gradient(at 75% 85%,${d},transparent 73%),linear-gradient(120deg,${a},${b})`,
                       }}
                     />
-                    {name}
+                    <span className="sr-only">{name}</span>
                   </ToggleGroupItem>
                 )
               })}
             </ToggleGroup>
           </div>
           <div className="setting">
-            <span>Light from</span>
+            <span>
+              Light from{' '}
+              <small>{origins.find(([key]) => key === direction)[1]}</small>
+            </span>
             <ToggleGroup
               className="choices directions"
               type="single"
@@ -346,13 +367,15 @@ function Controls({ config, setConfig }) {
                   }
                 >
                   <Icon />
-                  {name}
+                  <span className="sr-only">{name}</span>
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
           </div>
           <div className="setting">
-            <span>Duration</span>
+            <span>
+              Duration <output>{duration} ms</output>
+            </span>
             <div className="duration">
               <Slider
                 aria-label="Duration in milliseconds"
@@ -362,7 +385,6 @@ function Controls({ config, setConfig }) {
                 value={[duration]}
                 onValueChange={([v]) => update('duration')(v)}
               />
-              <output>{duration} ms</output>
             </div>
           </div>
         </div>
@@ -373,90 +395,141 @@ function Controls({ config, setConfig }) {
     </Tabs>
   )
 }
+const sections = [
+  ['install', 'Installation'],
+  ['usage', 'Usage'],
+  ['props', 'Props'],
+  ['support', 'Browser support'],
+]
+function Contents() {
+  const [active, setActive] = useState('install')
+  useEffect(() => {
+    const elements = sections
+      .map(([id]) => document.getElementById(id))
+      .reverse()
+    function update() {
+      const atEnd =
+        window.scrollY + window.innerHeight >=
+        document.documentElement.scrollHeight - 1
+      const current = atEnd
+        ? elements[0]
+        : elements.find((section) => section.getBoundingClientRect().top <= 142)
+      setActive(current?.id ?? 'install')
+    }
+    update()
+    window.addEventListener('scroll', update)
+    window.addEventListener('resize', update)
+    return () => {
+      window.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [])
+  return (
+    <aside data-ripple-sticky="">
+      <strong>Documentation</strong>
+      {sections.map(([id, name]) => (
+        <a
+          key={id}
+          href={'#' + id}
+          aria-current={id === active ? 'location' : undefined}
+        >
+          {name}
+        </a>
+      ))}
+    </aside>
+  )
+}
+
 function Docs({ config }) {
   return (
-    <article className="docs">
-      <section id="install">
-        <h2>Installation</h2>
-        <p>LightRipple requires React and React DOM 18 or later.</p>
-        <Tabs defaultValue="npm" className="installation">
-          <TabsList aria-label="Package manager">
-            <TabsTrigger value="npm">npm</TabsTrigger>
-            <TabsTrigger value="pnpm">pnpm</TabsTrigger>
-          </TabsList>
-          <TabsContent value="npm">
-            <Code text="npm install theme-switch-light-ripple" />
-          </TabsContent>
-          <TabsContent value="pnpm">
-            <Code text="pnpm add theme-switch-light-ripple" />
-          </TabsContent>
-        </Tabs>
-      </section>
-      <Separator />
-      <section id="usage">
-        <h2>Usage</h2>
-        <p>
-          Place the button inside a full-page wrapper with a{' '}
-          <code>data-theme</code> attribute. This example follows your{' '}
-          <a href="#preview">preview settings</a>.
-        </p>
-        <Code file="App.jsx" text={usage(config)} />
-        <p>
-          Define both themes in CSS. Keep the layout the same so the text stays
-          in place during the transition.
-        </p>
-        <Code file="theme.css" text={cssText} />
-      </section>
-      <Separator />
-      <section id="props">
-        <h2>Props</h2>
-        <p>
-          LightRipple renders a button and handles clicks internally. You can
-          pass native button props such as <code>className</code>,{' '}
-          <code>disabled</code> and <code>aria-label</code>.
-        </p>
-        <div className="table-frame">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {['Props', 'Type', 'Default', 'Description'].map((t) => (
-                  <TableHead key={t}>{t}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {props.map(([name, type, value, note]) => (
-                <TableRow key={name}>
-                  <TableCell>
-                    <code>{name}</code>
-                  </TableCell>
-                  <TableCell>
-                    <code>{type}</code>
-                  </TableCell>
-                  <TableCell>{value}</TableCell>
-                  <TableCell>{note}</TableCell>
+    <div className="guide">
+      <Contents />
+      <article className="docs">
+        <section id="install">
+          <h2>Installation</h2>
+          <p>LightRipple requires React and React DOM 18 or later.</p>
+          <Tabs defaultValue="npm" className="installation">
+            <TabsList aria-label="Package manager">
+              <TabsTrigger value="npm">npm</TabsTrigger>
+              <TabsTrigger value="pnpm">pnpm</TabsTrigger>
+            </TabsList>
+            <TabsContent value="npm">
+              <Code text="npm install theme-switch-light-ripple" />
+            </TabsContent>
+            <TabsContent value="pnpm">
+              <Code text="pnpm add theme-switch-light-ripple" />
+            </TabsContent>
+          </Tabs>
+        </section>
+        <Separator />
+        <section id="usage">
+          <h2>Usage</h2>
+          <p>
+            Place the button inside a full-page wrapper with a{' '}
+            <code>data-theme</code> attribute. This example follows your{' '}
+            <a href="#preview">preview settings</a>.
+          </p>
+          <Code file="App.jsx" text={usage(config)} />
+          <p>
+            Define both themes in CSS. Keep the layout the same so the text
+            stays in place during the transition.
+          </p>
+          <Code file="theme.css" text={cssText} />
+        </section>
+        <Separator />
+        <section id="props">
+          <h2>Props</h2>
+          <p>
+            LightRipple renders a button and handles clicks internally. You can
+            pass native button props such as <code>className</code>,{' '}
+            <code>disabled</code> and <code>aria-label</code>.
+          </p>
+          <div className="table-frame">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {['Props', 'Type', 'Default', 'Description'].map((t) => (
+                    <TableHead key={t}>{t}</TableHead>
+                  ))}
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-        <h3>Browser support and accessibility</h3>
-        <p>
-          LightRipple uses WebGL to distort a snapshot of the visible page. If
-          the browser cannot render it, the theme fades in or changes
-          immediately. Reduced motion skips the animation.
-        </p>
-        <p>
-          External fonts, cross-origin images, video and canvas content can look
-          different or disappear during the transition. Mark sticky headers with{' '}
-          <code>data-ripple-sticky</code> to keep them in place.
-        </p>
-        <p>
-          Hold Shift while clicking the theme button to preview the effect at
-          one-third speed.
-        </p>
-      </section>
-    </article>
+              </TableHeader>
+              <TableBody>
+                {props.map(([name, type, value, note]) => (
+                  <TableRow key={name}>
+                    <TableCell>
+                      <code>{name}</code>
+                    </TableCell>
+                    <TableCell>
+                      <code>{type}</code>
+                    </TableCell>
+                    <TableCell>{value}</TableCell>
+                    <TableCell>{note}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </section>
+        <Separator />
+        <section id="support">
+          <h2>Browser support</h2>
+          <p>
+            LightRipple uses WebGL to distort a snapshot of the visible page. If
+            the browser cannot render it, the theme fades in or changes
+            immediately. Reduced motion skips the animation.
+          </p>
+          <p>
+            External fonts, cross-origin images, video and canvas content can
+            look different or disappear during the transition. Mark sticky
+            headers with <code>data-ripple-sticky</code> to keep them in place.
+          </p>
+          <p>
+            Hold Shift while clicking the theme button to preview the effect at
+            one-third speed.
+          </p>
+        </section>
+      </article>
+    </div>
   )
 }
 function App() {
@@ -528,35 +601,40 @@ function App() {
       </header>
       <main>
         <div className="hero">
-          <Ribbons palette={config.palette} />
-          <div className="intro">
-            <h1>LightRipple</h1>
-            <p>
-              A React theme switch with flowing light, particles and real-time
-              refraction.
-            </p>
-            <div className="actions">
-              <LightRipple
-                theme={theme}
-                onChange={setTheme}
-                {...config}
-                className={buttonVariants({ size: 'lg' })}
-                aria-describedby="slow-motion-hint"
-                title="Shift-click for slow motion"
-              >
-                <Eclipse data-icon="inline-start" />
-                Switch theme
-              </LightRipple>
-              <Button asChild size="lg" variant="outline">
-                <a href="#install">
-                  Get started
-                  <ArrowDown data-icon="inline-end" />
-                </a>
-              </Button>
+          <div className="hero-inner">
+            <div className="intro">
+              <h1>
+                Light<em>Ripple</em>
+              </h1>
+              <p>
+                A React theme switch that bends light and sends soft ripples
+                across your page.
+              </p>
+              <div className="actions">
+                <LightRipple
+                  theme={theme}
+                  onChange={setTheme}
+                  {...config}
+                  className={buttonVariants({ size: 'lg' })}
+                  aria-describedby="slow-motion-hint"
+                  title="Shift-click for slow motion"
+                >
+                  <Sun className="sun" data-icon="inline-start" />
+                  <Moon className="moon" data-icon="inline-start" />
+                  Switch theme
+                </LightRipple>
+                <Button asChild size="lg" variant="outline">
+                  <a href="#install">
+                    Get started
+                    <ArrowDownRight data-icon="inline-end" />
+                  </a>
+                </Button>
+              </div>
+              <small className="motion-hint" id="slow-motion-hint">
+                Hold <kbd>Shift</kbd> and click for slow motion.
+              </small>
             </div>
-            <small className="motion-hint" id="slow-motion-hint">
-              Hold <kbd>Shift</kbd> and click for slow motion.
-            </small>
+            <PreviewSwitch theme={theme} onChange={setTheme} config={config} />
           </div>
         </div>
         <div className="column">
