@@ -353,22 +353,26 @@ void main(){
   vec3 light=vec3(0.);
   float density=zone*.38;
   if(!fromClick){
-    float glow=gauss(x,.305)*gauss(y,184.)*charge;
+    // Move the source in from beyond the edge, independently of the spring.
+    // Ease back to the original light footprint as the wave takes over.
+    float entry=legacy==0?smoothstep(0.,.35,t):1.;
+    float sourceY=(y+58.*(1.-entry))/mix(.26,1.,entry);
+    float glow=gauss(x,.305)*gauss(sourceY,184.)*charge;
     // Keep the extra exposure at the source. The leading edge and the
     // handoff to the live page retain their original brightness.
     float flare=flash*charge;
-    float core=gauss(x,.16-.085*gather+.081*flash)*gauss(y,34.+39.*flash);
+    float core=gauss(x,.16-.085*gather+.081*flash)*gauss(sourceY,34.+39.*flash);
     light=source*glow*(whiteLight?1.23+day*.14:1.84+day*.12);
-    float halo=gauss(x,.248)*gauss(y,121.)*flare;
+    float halo=gauss(x,.248)*gauss(sourceY,121.)*flare;
     light+=mix(source,vec3(1.),.27)*halo*(whiteLight?.95:.72);
-    light+=vec3(1.)*flare*gauss(x,.224)*gauss(y,28.)*1.55;
-    light+=source*charge*.67*gauss(x,.31)*gauss(y-36.-(ripple?10.*sin(7.6*x+1.95-2.25*smoothstep(.26,.87,t)):0.),45.);
+    light+=vec3(1.)*flare*gauss(x,.224)*gauss(sourceY,28.)*1.55;
+    light+=source*charge*.67*gauss(x,.31)*gauss(sourceY-36.-(ripple?10.*sin(7.6*x+1.95-2.25*smoothstep(.26,.87,t)):0.),45.);
     col=mix(col,col*(.55+.45*source),glow*.57);
     light+=mix(source,vec3(1.),.69)*(charge+flare*1.76)*core;
-    light+=vec3(1.)*gauss(x,.126)*gauss(y,26.)*charge*2.;
-    light+=source*gauss(x,.34)*gauss(y,8.)*flare*.85;
+    light+=vec3(1.)*gauss(x,.126)*gauss(sourceY,26.)*charge*2.;
+    light+=source*gauss(x,.34)*gauss(sourceY,8.)*flare*.85;
 
-    density=charge*gauss(x,.26)*gauss(y-65.,128.);
+    density=charge*gauss(x,.26)*gauss(y-65.*entry,mix(9.,128.,entry));
   }
   if(ripple && !fromClick && legacy==0){
     // A soft colored shoulder, a tapered specular tip, and a dimmer wake.
