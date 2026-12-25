@@ -275,25 +275,31 @@ void main(){
     loc=mix(uv,loc,edge.x*edge.y);
   }else{
     float h=size.y/unit;
-    // Two swells crossing at different velocities carry a single, gently curling front.
+    // One travelling swell. Its small harmonic moves with it so the
+    // silhouette keeps its shape instead of beating against a second wave.
     float rise=smoothstep(.27,.955,t)*1.15;
-    float a=8.3*x-6.8*t+3.4;
-    b=14.*x+5.5*t-1.1;
-    c=23.*x-8.*t;
-    const float amplitude=.70;
-    float swell=amplitude*(48.*sin(a)+25.*sin(b)+8.*sin(c));
-    float slope=amplitude*(398.4*cos(a)+350.*cos(b)+184.*cos(c));
-    float reach=mix(.145,.64,smoothstep(.29,.55,t));
-    float patch=gauss(x+.036*sin(t*9.),reach);
-    float start=smoothstep(.26,.43,t);
-    float crest=h*rise-10.+swell*start-92.*(1.-patch);
+    float flow=smoothstep(.26,.87,t);
+    float a=7.6*x+1.95-2.25*flow;
+    b=2.*a+.82;
+    c=11.*x-3.6*flow+.38;
+    float amplitude=clamp(h*.057,28.,50.);
+    float swell=amplitude*(sin(a)+.22*sin(b));
+    float slope=7.6*amplitude*(cos(a)+.44*cos(b));
+    float reach=mix(.16,.62,smoothstep(.29,.57,t));
+    float lateral=x+.025-.065*flow;
+    float patch=gauss(lateral,reach);
+    float start=smoothstep(.27,.435,t);
+    float bow=mix(78.,24.,smoothstep(.33,.63,t));
+    float crest=h*rise-10.+swell*start-bow*(1.-patch);
+    float gradient=(slope*start-2.*bow*lateral*patch/(reach*reach))*unit/size.x;
+    vec2 n=normalize(vec2(-gradient,1.));
     d=y-crest;
-    back=d+73.+amplitude*(18.*sin(b+.5)+12.*cos(a));
+    // The reflection separates near the trough and grazes the crest.
+    back=d+29.+17.*sin(a+.6)+7.*cos(c);
     wave=release*(1.-smoothstep(.47,.82,t))*patch;
-    vec2 n=normalize(vec2(-slope*unit/size.x*start,1.));
     float lens=gauss(d-30.,42.)-gauss(d+33.,37.);
     float wake=gauss(back-13.,31.)-gauss(back+38.,36.);
-    float bend=.75*wave*(17.*lens+7.5*wake);
+    float bend=.75*wave*(17.*lens+4.*wake);
     zone=gauss(d,78.)*wave;
     vec2 warp=unit*n*bend;
     loc=uv+warp/size;
@@ -301,10 +307,10 @@ void main(){
     // A wider, staggered blend follows the reflections. Pixels already revealed stay in the new theme.
     float diffuse=smoothstep(.44,.71,t);
     float spread=mix(64.,h*.31,diffuse);
-    float drift=(d+10.)*(1.-diffuse)+(y-h*rise+amplitude*23.*sin(a))*diffuse;
+    float drift=(d+10.)*(1.-diffuse)+(y-h*rise-.38*swell)*diffuse;
     reveal=release*(1.-smoothstep(-52.-.32*spread,.56*spread,drift-h*.19*diffuse));
     front=(h*.07*diffuse-drift)/h;
-    shimmer=1.-smoothstep(.19,.55,rise);
+    shimmer=1.-smoothstep(.21,.59,rise);
     crestColor=aurora(vec2(x,(d+20.)/143.),t);
   }
   // Only transform the displacement back. Sample both page textures upright.
@@ -356,7 +362,7 @@ void main(){
     float halo=gauss(x,.248)*gauss(y,121.)*flare;
     light+=mix(source,vec3(1.),.27)*halo*(whiteLight?.95:.72);
     light+=vec3(1.)*flare*gauss(x,.224)*gauss(y,28.)*1.55;
-    light+=source*charge*.67*gauss(x,.31)*gauss(y-36.-(ripple?15.*sin(15.*x+8.*t):0.),45.);
+    light+=source*charge*.67*gauss(x,.31)*gauss(y-36.-(ripple?10.*sin(7.6*x+1.95-2.25*smoothstep(.26,.87,t)):0.),45.);
     col=mix(col,col*(.55+.45*source),glow*.57);
     light+=mix(source,vec3(1.),.69)*(charge+flare*1.76)*core;
     light+=vec3(1.)*gauss(x,.126)*gauss(y,26.)*charge*2.;
@@ -364,7 +370,20 @@ void main(){
 
     density=charge*gauss(x,.26)*gauss(y-65.,128.);
   }
-  if(ripple||legacy>0){
+  if(ripple && !fromClick && legacy==0){
+    // A soft colored shoulder, a tapered specular tip, and a dimmer wake.
+    float sheen=wave*shimmer;
+    float glint=.5+.5*cos(c-.65*sin(b));
+    float tip=glint*glint;
+    float inner=d+5.+6.*(1.-glint)+2.5*sin(b);
+    vec3 silver=mix(crestColor,vec3(1.),.79);
+    light+=sheen*crestColor*(.79*gauss(d,61.)+.36*gauss(d+8.,19.)
+          +.23*gauss(back,13.)*(1.-tip));
+    light+=sheen*silver*((.09+.76*tip)*gauss(d,1.45+2.3*glint)
+          +.32*glint*gauss(inner,1.15)+.21*(1.-glint)*gauss(back,1.9));
+    col*=1.-sheen*(.058*gauss(d-23.,18.)+.036*gauss(back+13.,15.));
+    density+=sheen*.19*gauss(d+28.,95.);
+  }else if(ripple||legacy>0){
     // Short broken reflections fade independently from the longer-lived refraction.
     float sheen=wave*shimmer*(legacy==3?.47:1.);
     float glint=.5+.5*sin(b+.7*sin(c)+3.*t);
