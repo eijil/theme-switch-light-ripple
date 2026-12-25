@@ -92,6 +92,7 @@ If you used the default animation in 1.0.1, set `effect="ripple"` to keep the wa
 | `palette` | `'aurora'` | Choose `'aurora'`, `'sunset'`, `'lagoon'`, `'nebula'` or `'white'`. |
 | `direction` | `'bottom'` | Choose an edge (`'bottom'`, `'top'`, `'left'`, `'right'`), a corner (`'top-left'`, `'top-right'`, `'bottom-left'`, `'bottom-right'`), or `'click'` for the pointer. |
 | `duration` | `1650` | Length in milliseconds. Use `0` for an instant switch. |
+| `springStrength` | `1` | Scale the press and rebound from `0` to `2`. Use `0` to keep only light and refraction. |
 | `edgeLight` | `true` | Highlight text and borders along the moving front. Set to `false` to reduce GPU work. |
 | `particles` | `true` | Show drifting particles and glints. |
 | `children` | Optional | Button label or icon. Provide an `aria-label` for an icon-only button. |

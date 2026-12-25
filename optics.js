@@ -29,7 +29,7 @@ varying vec2 screenUV;
 uniform sampler2D beforePage,afterPage;
 uniform vec2 viewportSize,travel,origin;
 uniform bool fromClick;
-uniform float progress,particles,day;
+uniform float progress,particles,day,springStrength;
 uniform bool ripple,whiteLight,edgeLight;
 uniform int legacy;
 uniform vec3 colorA,colorB,colorC,colorD;
@@ -173,7 +173,7 @@ void main(){
     }
     // Sampling farther from the pointer pulls the displayed content inward.
     float local=1.-smoothstep(0.,290.,r);
-    float tug=13.*local*rebound(t,.10*r/farR);
+    float tug=13.*local*rebound(t,.10*r/farR)*springStrength;
     vec2 edge=smoothstep(vec2(0.),vec2(.038),min(screenUV,1.-screenUV));
     loc=screenUV+normal*(bend+tug)*unit*edge.x*edge.y/viewportSize;
     crestColor=aurora(vec2((q.x+.47*q.y)/780.,d/206.),t);
@@ -259,18 +259,11 @@ void main(){
     float beam=gauss(x,mix(.23,.55,smoothstep(.28,.59,t)));
     reveal=release*(1.-smoothstep(-width,width,offset));
     zone=gauss(offset,width*.89)*energy;
-    // The foot of the page stretches down into the light. A gradual
-    // release starts as the glow lifts, slightly later higher up the page.
-    float foot=1.-smoothstep(.0,.56,uv.y);
-    float stretch=rebound(t,.105*uv.y);
-    float weight=foot*(.54+.46*gauss(x,.32));
-    float depth=clamp(size.y*.019,9.,17.)*mix(.78,1.,smoothstep(370.,920.,size.x));
     // Positive sample offsets displace the rendered content downwards.
     // Ease out the vertical lens near the foot to avoid doubling the rebound.
     vec2 magnify=vec2(-x*18.,-13.*smoothstep(.02,.46,uv.y))*zone*(.72+.28*beam);
     magnify*=1.-smoothstep(.76,.925,uv.y);
-    vec2 stretchPx=vec2(x*.32,1.)*weight*depth*stretch;
-    loc=uv+(magnify*unit+stretchPx)/size;
+    loc=uv+magnify*unit/size;
     shimmer=1.-smoothstep(.42,.70,t);
     sparkle=zone*beam*shimmer;
     vec3 base=mix(colorA,colorB,smoothstep(-.31,.26,x));
@@ -302,7 +295,7 @@ void main(){
     float wake=gauss(back-13.,31.)-gauss(back+38.,36.);
     float bend=.75*wave*(17.*lens+7.5*wake);
     zone=gauss(d,78.)*wave;
-    vec2 warp=unit*(n*bend+normalize(p+vec2(0.,size.y*.28))*pull*13.);
+    vec2 warp=unit*n*bend;
     loc=uv+warp/size;
 
     // A wider, staggered blend follows the reflections. Pixels already revealed stay in the new theme.
@@ -320,6 +313,18 @@ void main(){
     if(ripple && legacy==0 && travel.x*travel.y!=0.){
       vec2 edge=smoothstep(vec2(0.),vec2(18.),min(screenUV,1.-screenUV)*viewportSize);
       offset*=edge.x*edge.y;
+    }
+    // Apply the same spring after either lens, with identical edge damping.
+    if(legacy==0 && springStrength>0.){
+      // The foot of the page stretches down into the light. A gradual
+      // release starts as the glow lifts, slightly later higher up the page.
+      float foot=1.-smoothstep(.0,.56,uv.y);
+      float stretch=rebound(t,.105*uv.y);
+      float weight=foot*(.54+.46*gauss(x,.32));
+      float depth=clamp(size.y*.019,9.,17.)*mix(.78,1.,smoothstep(370.,920.,size.x));
+      vec2 edge=smoothstep(vec2(0.),vec2(.045),min(screenUV,1.-screenUV));
+      vec2 stretchPx=vec2(x*.32,1.)*weight*depth*stretch*springStrength;
+      offset+=axes*stretchPx*(edge.x*edge.y);
     }
     loc=screenUV+offset/viewportSize;
   }
@@ -465,6 +470,7 @@ export function createOptics(canvas) {
       direction,
       origin,
       edgeLight,
+      springStrength,
     ) {
       const legacy = origin
         ? 0
@@ -477,6 +483,10 @@ export function createOptics(canvas) {
         : directions.bottom
       gl.uniform2fv(loc('travel'), travel)
       gl.uniform1i(loc('edgeLight'), +edgeLight)
+      gl.uniform1f(
+        loc('springStrength'),
+        Number.isFinite(springStrength) ? Math.max(0, Math.min(2, springStrength)) : 1,
+      )
       gl.uniform1i(loc('whiteLight'), palette === 'white' ? 1 : 0)
       gl.uniform1i(loc('ripple'), effect === 'ripple' ? 1 : 0)
       const stops = Object.hasOwn(colors, palette)

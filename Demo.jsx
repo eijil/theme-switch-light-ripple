@@ -83,6 +83,7 @@ const defaults = {
   direction: 'bottom',
   duration: 1650,
   edgeLight: true,
+  springStrength: 1,
 }
 const links = [
   ['preview', 'Preview'],
@@ -99,6 +100,7 @@ const usage = ({
   direction,
   duration,
   edgeLight,
+  springStrength,
 }) => `import { useState } from 'react'
 import { LightRipple } from 'theme-switch-light-ripple'
 import 'theme-switch-light-ripple/style.css'
@@ -117,6 +119,7 @@ export default function App() {
         direction="${direction}"
         duration={${duration}}
         edgeLight={${edgeLight}}
+        springStrength={${springStrength}}
       >
         Switch theme
       </LightRipple>
@@ -155,6 +158,12 @@ const props = [
     'Start at an edge or corner. Click pulls the page inward at the pointer, then springs back as light spreads outward.',
   ],
   ['duration', 'number', '1650', 'Transition length in milliseconds.'],
+  [
+    'springStrength',
+    'number',
+    '1',
+    'Scale the press and rebound from 0 to 2. Zero disables the spring and keeps the light and refraction.',
+  ],
   [
     'edgeLight',
     'boolean',
@@ -272,7 +281,7 @@ function Code({ text, file }) {
   )
 }
 function Controls({ config, setConfig }) {
-  const { effect, palette, direction, duration, edgeLight } = config
+  const { effect, palette, direction, duration, edgeLight, springStrength } = config
   const update = (key) => (value) =>
     value !== '' && setConfig((prev) => ({ ...prev, [key]: value }))
   return (
@@ -296,7 +305,7 @@ function Controls({ config, setConfig }) {
       <Separator />
       <TabsContent value="design">
         <div className="settings">
-          <div className="setting">
+          <div className="setting effect-setting">
             <span>Effect</span>
             <ToggleGroup
               className="choices effects"
@@ -314,6 +323,16 @@ function Controls({ config, setConfig }) {
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={edgeLight}
+              className="edge-switch"
+              onClick={() => update('edgeLight')(!edgeLight)}
+            >
+              Edge lighting
+              <i aria-hidden="true" />
+            </button>
           </div>
           <div className="setting">
             <span>
@@ -409,16 +428,19 @@ function Controls({ config, setConfig }) {
                 onValueChange={([v]) => update('duration')(v)}
               />
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={edgeLight}
-              className="edge-switch"
-              onClick={() => update('edgeLight')(!edgeLight)}
-            >
-              Edge lighting
-              <i aria-hidden="true" />
-            </button>
+            <span>
+              Spring strength <output>{Math.round(springStrength * 100)}%</output>
+            </span>
+            <div className="duration">
+              <Slider
+                aria-label="Spring strength in percent"
+                min={0}
+                max={200}
+                step={10}
+                value={[Math.round(springStrength * 100)]}
+                onValueChange={([v]) => update('springStrength')(v / 100)}
+              />
+            </div>
           </div>
         </div>
       </TabsContent>
@@ -573,6 +595,7 @@ function App() {
     const direction = query.get('direction')
     return {
       ...defaults,
+      effect: query.get('effect') === 'ripple' ? 'ripple' : defaults.effect,
       edgeLight: query.get('edges') !== 'off',
       palette: Object.hasOwn(palettes, palette) ? palette : defaults.palette,
       direction: origins.some(([key]) => key === direction)

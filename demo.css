@@ -919,7 +919,7 @@ footer a {
   }
 }
 
-.setting.timing { gap: 6px; }
+.setting.timing, .setting.effect-setting { gap: 6px; }
 .timing .duration { height: 26px; }
 .edge-switch {
   display: flex;
@@ -951,6 +951,8 @@ footer a {
 .edge-switch[aria-checked='true'] i { background: var(--foreground); }
 .edge-switch[aria-checked='true'] i::before { transform: translateX(13px); }
 @media (max-width: 495px) {
-  .setting.timing { flex-wrap: wrap; }
+  .setting.timing, .setting.effect-setting { flex-wrap: wrap; }
+  .setting.timing > span { width: 34%; }
+  .timing .duration { flex: 1 0 60%; }
   .edge-switch { width: 100%; font-size: 14px; margin-top: 6px; }
 }

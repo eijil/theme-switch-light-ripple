@@ -21,6 +21,8 @@ export interface LightRippleProps extends Omit<
     | 'bottom-right'
     | 'click'
   duration?: number
+  /** Press and rebound amplitude, from 0 to 2. Defaults to 1. */
+  springStrength?: number
   edgeLight?: boolean
   particles?: boolean
   triggerRef?: Ref<HTMLButtonElement>

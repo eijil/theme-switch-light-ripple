@@ -160,6 +160,7 @@ export function LightRipple({
   duration = 1650,
   particles = true,
   edgeLight = true,
+  springStrength = 1,
   effect = 'smooth',
   palette = 'aurora',
   direction = 'bottom',
@@ -287,6 +288,7 @@ export function LightRipple({
         direction,
         origin,
         edgeLight,
+        springStrength,
       )
       function draw(now) {
         started ??= now
