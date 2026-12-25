@@ -6,6 +6,18 @@ import './ripple.css'
 // Render two isolated copies of the visible viewport. No live theme mutation during capture.
 async function pageImages(element, themes, bounds, scale) {
   const { width: w, height: h } = bounds
+  // WebKit can paint positioned HTML inside foreignObject without applying
+  // the SVG viewBox scale. Keep its layout and image in the same CSS pixels.
+  // WebGL samples the whole texture regardless of the output pixel density.
+  const webkit =
+    navigator.vendor?.startsWith('Apple') ||
+    CSS.supports('-webkit-touch-callout', 'none')
+  const imageScale = webkit ? 1 : scale
+  const imageWidth = Math.max(1, Math.round(w * imageScale))
+  const imageHeight = Math.max(1, Math.round(h * imageScale))
+  const viewBox = webkit
+    ? ''
+    : `viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"`
   const copy = element.cloneNode(true)
   copy
     .querySelectorAll('script,iframe,[data-ripple-exclude]')
@@ -40,8 +52,7 @@ async function pageImages(element, themes, bounds, scale) {
   const base = getComputedStyle(element)
   viewport.append(styles, copy)
   const rect = element.getBoundingClientRect()
-  viewport.style.cssText =
-    'position:relative;overflow:clip;width:100%;height:100%;margin:0;padding:0;border:0'
+  viewport.style.cssText = `position:relative;overflow:clip;width:${w}px;height:${h}px;margin:0;padding:0;border:0`
   for (const prop of [
     'fontFamily',
     'fontSize',
@@ -83,7 +94,7 @@ async function pageImages(element, themes, bounds, scale) {
     themes.map(async (theme) => {
       copy.dataset.theme = theme
       const body = serializer.serializeToString(viewport)
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w * scale)}" height="${Math.round(h * scale)}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><foreignObject width="100%" height="100%">${body}</foreignObject></svg>`
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${imageWidth}" height="${imageHeight}" ${viewBox}><foreignObject width="${w}" height="${h}">${body}</foreignObject></svg>`
       const img = new Image()
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
       await img.decode()

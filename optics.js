@@ -431,7 +431,7 @@ export function createOptics(canvas) {
           .map((v) => parseInt(v, 16) / 255)
         gl.uniform3fv(loc(['colorA', 'colorB', 'colorC', 'colorD'][i]), rgb)
       })
-      gl.viewport(0, 0, canvas.width, canvas.height)
+      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
       gl.uniform2f(loc('viewportSize'), width, height)
       gl.uniform1f(loc('day'), +isDay)
       gl.uniform1f(loc('particles'), +particles)
