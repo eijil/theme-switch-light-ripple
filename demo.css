@@ -298,8 +298,9 @@ h1 {
 }
 .motion-hint kbd {
   background: var(--background);
-  border: 1px solid var(--input);
-  border-bottom-width: 2px;
+  border-style: solid;
+  border-color: var(--input);
+  border-width: 1px 1px 2px;
   border-radius: 5px;
   padding: 0 5px;
   font:

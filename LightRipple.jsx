@@ -60,6 +60,9 @@ async function pageImages(element, themes, bounds, scale) {
     'lineHeight',
     'letterSpacing',
     'fontStyle',
+    // The SVG has no body to inherit the live page’s text antialiasing.
+    'webkitFontSmoothing',
+    'MozOsxFontSmoothing',
     'textRendering',
     'fontKerning',
     'fontFeatureSettings',
