@@ -82,6 +82,7 @@ const defaults = {
   palette: 'aurora',
   direction: 'bottom',
   duration: 1650,
+  edgeLight: true,
 }
 const links = [
   ['preview', 'Preview'],
@@ -97,6 +98,7 @@ const usage = ({
   palette,
   direction,
   duration,
+  edgeLight,
 }) => `import { useState } from 'react'
 import { LightRipple } from 'theme-switch-light-ripple'
 import 'theme-switch-light-ripple/style.css'
@@ -114,6 +116,7 @@ export default function App() {
         palette="${palette}"
         direction="${direction}"
         duration={${duration}}
+        edgeLight={${edgeLight}}
       >
         Switch theme
       </LightRipple>
@@ -149,9 +152,15 @@ const props = [
     'direction',
     origins.map(([key]) => `'${key}'`).join(' | '),
     "'bottom'",
-    'Start at an edge, a corner or the point where you click or tap the theme button.',
+    'Start at an edge or corner. Click pulls the page inward at the pointer, then springs back as light spreads outward.',
   ],
   ['duration', 'number', '1650', 'Transition length in milliseconds.'],
+  [
+    'edgeLight',
+    'boolean',
+    'true',
+    'Trace text and borders with light as the theme changes. Turn off to reduce GPU work.',
+  ],
   [
     'particles',
     'boolean',
@@ -263,7 +272,7 @@ function Code({ text, file }) {
   )
 }
 function Controls({ config, setConfig }) {
-  const { effect, palette, direction, duration } = config
+  const { effect, palette, direction, duration, edgeLight } = config
   const update = (key) => (value) =>
     value !== '' && setConfig((prev) => ({ ...prev, [key]: value }))
   return (
@@ -386,7 +395,7 @@ function Controls({ config, setConfig }) {
               ))}
             </ToggleGroup>
           </div>
-          <div className="setting">
+          <div className="setting timing">
             <span>
               Duration <output>{duration} ms</output>
             </span>
@@ -400,6 +409,16 @@ function Controls({ config, setConfig }) {
                 onValueChange={([v]) => update('duration')(v)}
               />
             </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={edgeLight}
+              className="edge-switch"
+              onClick={() => update('edgeLight')(!edgeLight)}
+            >
+              Edge lighting
+              <i aria-hidden="true" />
+            </button>
           </div>
         </div>
       </TabsContent>
@@ -554,6 +573,7 @@ function App() {
     const direction = query.get('direction')
     return {
       ...defaults,
+      edgeLight: query.get('edges') !== 'off',
       palette: Object.hasOwn(palettes, palette) ? palette : defaults.palette,
       direction: origins.some(([key]) => key === direction)
         ? direction

@@ -30,7 +30,7 @@ uniform sampler2D beforePage,afterPage;
 uniform vec2 viewportSize,travel,origin;
 uniform bool fromClick;
 uniform float progress,particles,day;
-uniform bool ripple,whiteLight;
+uniform bool ripple,whiteLight,edgeLight;
 uniform int legacy;
 uniform vec3 colorA,colorB,colorC,colorD;
 
@@ -53,6 +53,24 @@ float dust(vec2 p,float cell,float seed,float t){
   float l=length(xy)/(.38+.84*z*z);
   float glint=.64+.36*sin(15.*t+52.*z);
   return z*z*z*z*glint*(1.3*gauss(l,1.)+.17*gauss(l,2.8));
+}
+// Measure local contrast on the original snapshot, before theme blending
+// cancels opposite edges. All taps follow the same lens as the actual page.
+float edgeLuma(vec2 at){
+  return dot(texture2D(beforePage,at).rgb,vec3(.25,.62,.13));
+}
+vec2 contour(vec2 at){
+  vec2 stepPx=1./viewportSize;
+  vec2 dx=vec2(stepPx.x,0.),dy=vec2(0.,stepPx.y);
+  float mid=edgeLuma(at);
+  vec4 delta=abs(vec4(edgeLuma(at+dx),edgeLuma(at-dx),
+                      edgeLuma(at+dy),edgeLuma(at-dy))-mid);
+  float nearDiff=max(max(delta.x,delta.y),max(delta.z,delta.w));
+  // Thin borders are low contrast. Lift these without brightening flat fills.
+  float line=.41*smoothstep(.017,.105,nearDiff)+.59*smoothstep(.105,.72,nearDiff);
+  // Reuse the same four neighbors for a softer secondary reflection.
+  float fringe=dot(delta,vec4(.25));
+  return vec2(line,smoothstep(.025,.45,fringe));
 }
 float rebound(float t,float delay){
   float load=smoothstep(.035,.315,t-delay);
@@ -114,6 +132,8 @@ void main(){
   vec3 crestColor;
   vec2 loc;
   float sparkle=0.;
+  float front=0.;
+  float lightGate=1.;
   float b=0.,c=0.,d=0.,back=0.,wave=0.;
   if(fromClick){
     // Work in physical page distances to keep a point source symmetric
@@ -122,10 +142,9 @@ void main(){
     float r=length(q);
     vec2 radial=q/max(r,1.);
     float farR=length(max(origin,1.-origin)*viewportSize)/unit;
-    float u=r/farR;
+    // Press into the pointer first. The lens spreads as the spring releases.
     float advance=smoothstep(.22,.95,t);
     float radius=mix(-.085,1.24,advance)*farR;
-    float local=1.-smoothstep(.0,290.,r);
     vec2 normal=radial*smoothstep(0.,64.,r);
     float motion=release*(1.-smoothstep(.59,.90,t));
     // A low, irregular ripple breaks up the edge without a hard iris.
@@ -133,29 +152,36 @@ void main(){
     c=q.y*.02-q.x*.006-6.8*t;
     float drift=(19.*sin(b)+10.*cos(c))*smoothstep(0.,130.,r);
     d=r-radius-(ripple?drift:0.);
+    front=-d/farR;
+    // Leave the press area clear. Only the travelling wave carries light.
+    lightGate=smoothstep(22.,105.,r)*smoothstep(18.,115.,radius);
     back=d+65.+9.*sin(c);
-    float width=ripple?mix(75.,.22*farR,smoothstep(.39,.74,t)):.205*farR;
+    float spread=smoothstep(.0,.48,t);
+    float width=mix(14.,(ripple?.16:.20)*farR,spread);
     reveal=release*(1.-smoothstep(-width,width,d));
-    shimmer=1.-smoothstep(.39,.68,t);
+    shimmer=1.-smoothstep(.42,.82,t);
     wave=ripple?motion*(.32+.33*(.5+.5*cos(b+.5*sin(c)))):0.;
-    zone=gauss(d,ripple?88.:.16*farR)*motion;
+    zone=gauss(d,mix(12.,ripple?88.:.135*farR,spread))*motion;
+    dim=.40*zone;
     float bend=-11.*zone;
     if(ripple){
       float lens=gauss(d-31.,41.)-gauss(d+30.,38.);
       float wake=gauss(back-17.,32.)-gauss(back+33.,36.);
       bend=motion*(11.*lens+4.8*wake);
     }else{
-      sparkle=zone*shimmer*.78;
+      sparkle=zone*shimmer*.56;
     }
-    float tug=13.*local*rebound(t,.10*u);
+    // Sampling farther from the pointer pulls the displayed content inward.
+    float local=1.-smoothstep(0.,290.,r);
+    float tug=13.*local*rebound(t,.10*r/farR);
     vec2 edge=smoothstep(vec2(0.),vec2(.038),min(screenUV,1.-screenUV));
     loc=screenUV+normal*(bend+tug)*unit*edge.x*edge.y/viewportSize;
     crestColor=aurora(vec2((q.x+.47*q.y)/780.,d/206.),t);
     // Reuse the edge lighting in a compact frame centered on the actual tap.
     x=q.x/520.;
     y=q.y*1.26;
-    pull=charge*gauss(r,138.);
-    p=(q-radial*(smoothstep(.27,.68,t)*54.*smoothstep(0.,85.,r)))*unit;
+    pull=0.;
+    p=(q-radial*(smoothstep(0.,.68,t)*54.*smoothstep(0.,85.,r)))*unit;
   }else if(legacy>0){
     // Explicit 1.0.1 effect names remain usable by existing callers.
     b=14.*x+5.5*t-1.1;
@@ -228,6 +254,7 @@ void main(){
     // so the light can broaden without creating a crest or a trailing echo.
     float lift=smoothstep(.19,.97,t);
     float offset=uv.y-mix(-.14,1.26,lift);
+    front=-offset;
     float width=mix(.15,.245,smoothstep(.3,.73,t));
     float beam=gauss(x,mix(.23,.55,smoothstep(.28,.59,t)));
     reveal=release*(1.-smoothstep(-width,width,offset));
@@ -283,6 +310,7 @@ void main(){
     float spread=mix(64.,h*.31,diffuse);
     float drift=(d+10.)*(1.-diffuse)+(y-h*rise+amplitude*23.*sin(a))*diffuse;
     reveal=release*(1.-smoothstep(-52.-.32*spread,.56*spread,drift-h*.19*diffuse));
+    front=(h*.07*diffuse-drift)/h;
     shimmer=1.-smoothstep(.19,.55,rise);
     crestColor=aurora(vec2(x,(d+20.)/143.),t);
   }
@@ -295,7 +323,7 @@ void main(){
     }
     loc=screenUV+offset/viewportSize;
   }
-  float blur=unit*(dim*.97+pull*3.25+zone*.85);
+  float blur=fromClick ? unit*(dim*.45+zone*.70)*lightGate : unit*(dim*.97+pull*3.25+zone*.85);
   vec3 col;
   if(reveal>.999)col=glass(afterPage,loc,blur*.53);
   else if(reveal<.001)col=glass(beforePage,loc,blur);
@@ -311,22 +339,26 @@ void main(){
 
   // A small white-hot center, with room around it for the moving colors.
   vec3 pearl=mix(tint,vec3(1.),.75);
-  float glow=gauss(x,.305)*gauss(y,184.)*charge;
-  // Keep the extra exposure at the source. The leading edge and the
-  // handoff to the live page retain their original brightness.
-  float flare=flash*charge;
-  float core=gauss(x,.16-.085*gather+.081*flash)*gauss(y,34.+39.*flash);
-  vec3 light=source*glow*(whiteLight?1.23+day*.14:1.84+day*.12);
-  float halo=gauss(x,.248)*gauss(y,121.)*flare;
-  light+=mix(source,vec3(1.),.27)*halo*(whiteLight?.95:.72);
-  light+=vec3(1.)*flare*gauss(x,.224)*gauss(y,28.)*1.55;
-  light+=source*charge*.67*gauss(x,.31)*gauss(y-36.-(ripple?15.*sin(15.*x+8.*t):0.),45.);
-  col=mix(col,col*(.55+.45*source),glow*.57);
-  light+=mix(source,vec3(1.),.69)*(charge+flare*1.76)*core;
-  light+=vec3(1.)*gauss(x,.126)*gauss(y,26.)*charge*2.;
-  light+=source*gauss(x,.34)*gauss(y,8.)*flare*.85;
+  vec3 light=vec3(0.);
+  float density=zone*.38;
+  if(!fromClick){
+    float glow=gauss(x,.305)*gauss(y,184.)*charge;
+    // Keep the extra exposure at the source. The leading edge and the
+    // handoff to the live page retain their original brightness.
+    float flare=flash*charge;
+    float core=gauss(x,.16-.085*gather+.081*flash)*gauss(y,34.+39.*flash);
+    light=source*glow*(whiteLight?1.23+day*.14:1.84+day*.12);
+    float halo=gauss(x,.248)*gauss(y,121.)*flare;
+    light+=mix(source,vec3(1.),.27)*halo*(whiteLight?.95:.72);
+    light+=vec3(1.)*flare*gauss(x,.224)*gauss(y,28.)*1.55;
+    light+=source*charge*.67*gauss(x,.31)*gauss(y-36.-(ripple?15.*sin(15.*x+8.*t):0.),45.);
+    col=mix(col,col*(.55+.45*source),glow*.57);
+    light+=mix(source,vec3(1.),.69)*(charge+flare*1.76)*core;
+    light+=vec3(1.)*gauss(x,.126)*gauss(y,26.)*charge*2.;
+    light+=source*gauss(x,.34)*gauss(y,8.)*flare*.85;
 
-  float density=charge*gauss(x,.26)*gauss(y-(fromClick?0.:65.),128.);
+    density=charge*gauss(x,.26)*gauss(y-65.,128.);
+  }
   if(ripple||legacy>0){
     // Short broken reflections fade independently from the longer-lived refraction.
     float sheen=wave*shimmer*(legacy==3?.47:1.);
@@ -339,7 +371,8 @@ void main(){
     density+=sheen*.19*gauss(d+28.,95.);
     if(legacy==3)density+=1.6*sparkle+.35*zone;
   }else{
-    light+=sparkle*(crestColor*.88+pearl*.14*gauss(x,.24));
+    if(fromClick)light+=sparkle*crestColor*.82;
+    else light+=sparkle*(crestColor*.88+pearl*.14*gauss(x,.24));
     density+=sparkle*.42;
   }
   if(density>.005&&particles>.0){
@@ -348,7 +381,30 @@ void main(){
     float specks=dust(dustUV,15.,3.,t)+dust(dustUV,22.,11.,t);
     light+=pearl*specks*density*2.2;
   }
-  col=1.-(1.-col)*exp(-light);
+  // Tilt the highlight across the front so long horizontal strokes light up
+  // in sequence. The click variant follows a curved, expanding front.
+  if(edgeLight && legacy==0 && abs(front)<.40 && release>.001 && t<.91){
+    vec2 radialPx=(screenUV-origin)*viewportSize;
+    float crossPx=fromClick ? dot(radialPx,vec2(.86,.51)) : p.x;
+    float u=crossPx/clamp(unit,.78,1.3);
+    float slant=.125*sin(u*.0065)+.022*sin(u*.014+.65);
+    float phase=front-slant;
+    float wake=gauss(phase-.046,.095);
+    float head=gauss(phase,.033);
+    float pass=release*(1.-smoothstep(.79,.91,t))*lightGate;
+    if(wake+head>.014 && pass>.001){
+      vec2 edge=contour(loc);
+      float glint=.5+.5*cos(.032*u+progress*23.+phase*9.);
+      float rim=edge.x*(.45*wake+head*(.59+.67*glint))*pass;
+      float bloom=edge.y*(.18*wake+.13*head)*pass;
+      vec3 hue=mix(crestColor,source,.38);
+      vec3 gleam=mix(hue,vec3(1.),.15+.58*head*glint);
+      // A colored reflection stays visible even against the light theme.
+      col=mix(col,hue,min(.55,rim*.48+bloom*.23));
+      light+=gleam*rim*1.67+hue*bloom;
+    }
+  }
+  col=1.-(1.-col)*exp(-light*lightGate);
   col+=(hash(gl_FragCoord.xy)-.5)*dim*.009;
   gl_FragColor=vec4(col,1.);
 }`
@@ -408,6 +464,7 @@ export function createOptics(canvas) {
       palette,
       direction,
       origin,
+      edgeLight,
     ) {
       const legacy = origin
         ? 0
@@ -419,6 +476,7 @@ export function createOptics(canvas) {
         ? directions[direction]
         : directions.bottom
       gl.uniform2fv(loc('travel'), travel)
+      gl.uniform1i(loc('edgeLight'), +edgeLight)
       gl.uniform1i(loc('whiteLight'), palette === 'white' ? 1 : 0)
       gl.uniform1i(loc('ripple'), effect === 'ripple' ? 1 : 0)
       const stops = Object.hasOwn(colors, palette)

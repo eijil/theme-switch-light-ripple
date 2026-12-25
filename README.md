@@ -2,7 +2,7 @@
 
 [Live demo](https://eijil.github.io/theme-switch-light-ripple/) · [Try click origin](https://eijil.github.io/theme-switch-light-ripple/?direction=click) · [npm](https://www.npmjs.com/package/theme-switch-light-ripple)
 
-An animated React theme switch for light and dark mode. A soft glow gathers at the selected edge, corner or click position and moves across the page to reveal the next theme. Choose Smooth or Ripple and one of five color palettes.
+An animated React theme switch for light and dark mode. A soft glow gathers at the selected edge or corner and moves across the page to reveal the next theme. Choose Smooth or Ripple and one of five color palettes.
 
 ## Installation
 
@@ -78,7 +78,7 @@ For a React Server Components app, put the state and the button in a client comp
 
 Set `direction="top-left"` to start in the upper left and sweep toward the lower right. All four corners work with both Smooth and Ripple.
 
-With `direction="click"`, light spreads from the point where you click or tap the button. Keyboard activation and programmatic clicks start at the center of the button.
+With `direction="click"`, the page pulls inward where you click or tap, then springs back as the light spreads outward without a central flash. Keyboard activation and programmatic clicks start at the center of the button.
 
 If you used the default animation in 1.0.1, set `effect="ripple"` to keep the wave. The new default is Smooth.
 
@@ -92,6 +92,7 @@ If you used the default animation in 1.0.1, set `effect="ripple"` to keep the wa
 | `palette` | `'aurora'` | Choose `'aurora'`, `'sunset'`, `'lagoon'`, `'nebula'` or `'white'`. |
 | `direction` | `'bottom'` | Choose an edge (`'bottom'`, `'top'`, `'left'`, `'right'`), a corner (`'top-left'`, `'top-right'`, `'bottom-left'`, `'bottom-right'`), or `'click'` for the pointer. |
 | `duration` | `1650` | Length in milliseconds. Use `0` for an instant switch. |
+| `edgeLight` | `true` | Highlight text and borders along the moving front. Set to `false` to reduce GPU work. |
 | `particles` | `true` | Show drifting particles and glints. |
 | `children` | Optional | Button label or icon. Provide an `aria-label` for an icon-only button. |
 | `triggerRef` | Optional | Ref to the native button. Call `ref.current?.click()` to trigger the same switch elsewhere. |

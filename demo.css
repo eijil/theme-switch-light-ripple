@@ -917,3 +917,39 @@ footer a {
     transition: none;
   }
 }
+
+.setting.timing { gap: 6px; }
+.timing .duration { height: 26px; }
+.edge-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.edge-switch i {
+  width: 31px;
+  height: 18px;
+  border-radius: 20px;
+  padding: 2px;
+  background: var(--input);
+}
+.edge-switch i::before {
+  display: block;
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--background);
+  box-shadow: 0 1px 2px #0002;
+}
+.edge-switch[aria-checked='true'] i { background: var(--foreground); }
+.edge-switch[aria-checked='true'] i::before { transform: translateX(13px); }
+@media (max-width: 495px) {
+  .setting.timing { flex-wrap: wrap; }
+  .edge-switch { width: 100%; font-size: 14px; margin-top: 6px; }
+}

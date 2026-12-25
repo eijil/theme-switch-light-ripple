@@ -21,6 +21,7 @@ export interface LightRippleProps extends Omit<
     | 'bottom-right'
     | 'click'
   duration?: number
+  edgeLight?: boolean
   particles?: boolean
   triggerRef?: Ref<HTMLButtonElement>
 }
