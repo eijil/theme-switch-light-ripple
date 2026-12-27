@@ -481,7 +481,34 @@ export function createOptics(canvas) {
     gl.activeTexture(gl.TEXTURE0 + i)
     gl.bindTexture(gl.TEXTURE_2D, textures[i])
   }
+  function upload(i, im) {
+    bind(i)
+    for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+      gl.texParameteri(gl.TEXTURE_2D, param, gl.CLAMP_TO_EDGE)
+    for (const param of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
+      gl.texParameteri(gl.TEXTURE_2D, param, gl.LINEAR)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im)
+  }
   return {
+    freeze(beforeImg, width, height) {
+      gl.uniform1i(loc('legacy'), 0)
+      gl.uniform1i(loc('fromClick'), 0)
+      gl.uniform2fv(loc('origin'), [0.5, 0.5])
+      gl.uniform2fv(loc('travel'), directions.bottom)
+      gl.uniform1i(loc('edgeLight'), 0)
+      gl.uniform1f(loc('springStrength'), 0)
+      gl.uniform1i(loc('whiteLight'), 0)
+      gl.uniform1i(loc('ripple'), 0)
+      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
+      gl.uniform2f(loc('viewportSize'), width, height)
+      gl.uniform1f(loc('day'), 0)
+      gl.uniform1f(loc('particles'), 0)
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+      upload(0, beforeImg)
+      if (gl.getError() !== gl.NO_ERROR) throw Error('Texture upload failed')
+      gl.uniform1f(progress, 0)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+    },
     setup(
       images,
       width,
@@ -508,7 +535,9 @@ export function createOptics(canvas) {
       gl.uniform1i(loc('edgeLight'), +edgeLight)
       gl.uniform1f(
         loc('springStrength'),
-        Number.isFinite(springStrength) ? Math.max(0, Math.min(2, springStrength)) : 1,
+        Number.isFinite(springStrength)
+          ? Math.max(0, Math.min(2, springStrength))
+          : 1,
       )
       gl.uniform1i(loc('whiteLight'), palette === 'white' ? 1 : 0)
       gl.uniform1i(loc('ripple'), effect === 'ripple' ? 1 : 0)
@@ -528,12 +557,7 @@ export function createOptics(canvas) {
       gl.uniform1f(loc('particles'), +particles)
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
       images.forEach((im, i) => {
-        bind(i)
-        for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
-          gl.texParameteri(gl.TEXTURE_2D, param, gl.CLAMP_TO_EDGE)
-        for (const param of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
-          gl.texParameteri(gl.TEXTURE_2D, param, gl.LINEAR)
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im)
+        if (im) upload(i, im)
       })
       if (gl.getError() !== gl.NO_ERROR) throw Error('Texture upload failed')
     },

@@ -27,11 +27,22 @@
   }
   body {
     font:
-      15px/1.55 -apple-system,
+      15px/1.6 'Plus Jakarta Sans',
+      -apple-system,
       BlinkMacSystemFont,
       'Helvetica Neue',
       sans-serif;
     -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  .logo {
+    font-family:
+      'Bricolage Grotesque',
+      'Plus Jakarta Sans',
+      -apple-system,
+      BlinkMacSystemFont,
+      sans-serif;
   }
   button {
     cursor: pointer;
@@ -42,8 +53,14 @@
   }
   pre,
   code,
-  output {
-    font-family: 'SFMono-Regular', Menlo, Consolas, monospace;
+  output,
+  kbd {
+    font-family:
+      'JetBrains Mono',
+      'SFMono-Regular',
+      Menlo,
+      Consolas,
+      monospace;
   }
 }
 .site {
@@ -211,10 +228,11 @@ footer a:hover {
 }
 h1 {
   font-size: clamp(70px, 7.2vw, 96px);
-  font-weight: 640;
-  line-height: 1.1;
-  letter-spacing: -0.058em;
-  margin-left: -0.035em;
+  font-weight: 680;
+  line-height: 1.08;
+  letter-spacing: -0.042em;
+  margin-left: -0.02em;
+  font-optical-sizing: auto;
 }
 .intro p {
   color: var(--muted-foreground);

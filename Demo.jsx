@@ -81,7 +81,7 @@ const defaults = {
   effect: 'smooth',
   palette: 'aurora',
   direction: 'bottom',
-  duration: 1650,
+  duration: 1800,
   edgeLight: true,
   springStrength: 1,
 }
@@ -94,6 +94,20 @@ const links = [
 const cssText = `body { margin: 0 }
 .page { min-height: 100vh; background: #fff; color: #18181b }
 .page[data-theme="dark"] { background: #101012; color: #fafafa }`
+const usageOptions = ({
+  effect,
+  palette,
+  direction,
+  duration,
+  edgeLight,
+  springStrength,
+}) => `    effect: '${effect}',
+    palette: '${palette}',
+    direction: '${direction}',
+    duration: ${duration},
+    edgeLight: ${edgeLight},
+    springStrength: ${springStrength},`
+
 const usage = ({
   effect,
   palette,
@@ -104,7 +118,6 @@ const usage = ({
 }) => `import { useState } from 'react'
 import { LightRipple } from 'theme-switch-light-ripple'
 import 'theme-switch-light-ripple/style.css'
-import './theme.css'
 
 export default function App() {
   const [theme, setTheme] = useState('light')
@@ -112,8 +125,7 @@ export default function App() {
   return (
     <main className="page" data-theme={theme}>
       <LightRipple
-        theme={theme}
-        onChange={setTheme}
+        onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
         effect="${effect}"
         palette="${palette}"
         direction="${direction}"
@@ -126,18 +138,202 @@ export default function App() {
     </main>
   )
 }`
-const props = [
+
+const frameworkGuides = (config) => {
+  const opts = usageOptions(config)
+  return [
+    {
+      id: 'react',
+      label: 'React',
+      file: 'App.jsx',
+      note: 'Swap your button for <LightRipple onClick={...}> — works with any theme, state or view change.',
+      code: usage(config),
+      css: cssText,
+    },
+    {
+      id: 'next',
+      label: 'Next.js',
+      file: 'ThemeToggle.tsx',
+      note: "Drop <LightRipple> into a 'use client' component. Works with next-themes (class or data-theme) with zero extra setup.",
+      code: `'use client'
+
+import { useTheme } from 'next-themes'
+import { LightRipple } from 'theme-switch-light-ripple'
+import 'theme-switch-light-ripple/style.css'
+
+export function ThemeToggle() {
+  const { resolvedTheme, setTheme } = useTheme()
+
+  return (
+    <LightRipple
+      onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+      effect="${config.effect}"
+      palette="${config.palette}"
+      direction="${config.direction}"
+      duration={${config.duration}}
+      edgeLight={${config.edgeLight}}
+      springStrength={${config.springStrength}}
+    >
+      Switch theme
+    </LightRipple>
+  )
+}`,
+    },
+    {
+      id: 'astro',
+      label: 'Astro',
+      file: 'ThemeToggle.astro',
+      note: 'Use the zero-dependency theme-switch-light-ripple/core entry inside a <script> tag — no React required.',
+      code: `<button id="theme-toggle" type="button">Switch theme</button>
+
+<script>
+  import { lightRipple } from 'theme-switch-light-ripple/core'
+  import 'theme-switch-light-ripple/style.css'
+
+  const root = document.documentElement
+  const button = document.querySelector('#theme-toggle')
+
+  button?.addEventListener('click', (e) => {
+    lightRipple(() => {
+      const next = root.dataset.theme === 'dark' ? 'light' : 'dark'
+      root.dataset.theme = next
+      root.style.colorScheme = next
+      localStorage.setItem('theme', next)
+    }, {
+${opts}
+      event: e,
+    })
+  })
+</script>`,
+    },
+    {
+      id: 'vue',
+      label: 'Vue / Nuxt',
+      file: 'ThemeToggle.vue',
+      note: 'Import lightRipple from theme-switch-light-ripple/core with zero React dependency.',
+      code: `<script setup lang="ts">
+import { nextTick, ref } from 'vue'
+import { lightRipple } from 'theme-switch-light-ripple/core'
+import 'theme-switch-light-ripple/style.css'
+
+const theme = ref('light')
+
+function toggle(e: MouseEvent) {
+  lightRipple(async () => {
+    theme.value = theme.value === 'light' ? 'dark' : 'light'
+    document.documentElement.dataset.theme = theme.value
+    await nextTick()
+  }, {
+${opts}
+    event: e,
+  })
+}
+</script>
+
+<template>
+  <button type="button" @click="toggle">Switch theme</button>
+</template>`,
+    },
+    {
+      id: 'svelte',
+      label: 'Svelte',
+      file: 'ThemeToggle.svelte',
+      note: 'Works with Svelte 5 and SvelteKit using the framework-agnostic /core entry.',
+      code: `<script lang="ts">
+  import { tick } from 'svelte'
+  import { lightRipple } from 'theme-switch-light-ripple/core'
+  import 'theme-switch-light-ripple/style.css'
+
+  let theme = $state('light')
+
+  function toggle(e: MouseEvent) {
+    lightRipple(async () => {
+      theme = theme === 'light' ? 'dark' : 'light'
+      document.documentElement.dataset.theme = theme
+      await tick()
+    }, {
+${opts}
+      event: e,
+    })
+  }
+</script>
+
+<button type="button" onclick={toggle}>Switch theme</button>`,
+    },
+    {
+      id: 'any',
+      label: 'Any UI / Multi-theme',
+      file: 'themeSwitch.ts',
+      note: 'Wrap any state update — daisyUI themes, language switches, tabs, or layout toggles — just like startViewTransition.',
+      code: `import { lightRipple } from 'theme-switch-light-ripple' // or '/core'
+import 'theme-switch-light-ripple/style.css'
+
+export function selectTheme(nextTheme: string, e?: MouseEvent) {
+  return lightRipple(() => setTheme(nextTheme), {
+${opts}
+    event: e,
+  })
+}`,
+    },
+  ]
+}
+
+const transitionOptions = [
   [
-    'theme',
-    "'light' | 'dark'",
+    'update',
+    '() => void | Promise<void>',
     'Required',
-    'Matches the wrapper’s data-theme value.',
+    'First argument: any sync or async DOM / state update to animate.',
   ],
   [
-    'onChange',
-    '(theme: Theme) => void',
-    'Required',
-    'Update the theme synchronously before the overlay fades.',
+    'event',
+    'MouseEvent | null',
+    'null',
+    'Pass a click event to auto-fill click origin and Shift-click slow motion.',
+  ],
+  [
+    'origin',
+    '{ x: number; y: number } | Element | null',
+    'null',
+    'Explicit starting point for direction="click" in viewport pixels or a DOM element.',
+  ],
+  [
+    'target',
+    'HTMLElement | null',
+    'document.documentElement',
+    'Root element to capture.',
+  ],
+  [
+    'embedFonts',
+    'boolean',
+    'true',
+    'Inline loaded @font-face rules (cached) so web fonts stay crisp in snapshots.',
+  ],
+  [
+    'interrupt',
+    'boolean',
+    'true',
+    'Interrupt any running transition instead of ignoring rapid switches.',
+  ],
+  [
+    'slow',
+    'boolean',
+    'event?.shiftKey ?? false',
+    'Play the transition at one-third speed.',
+  ],
+]
+const props = [
+  [
+    'onClick',
+    'MouseEventHandler',
+    '—',
+    'General click handler wrapped in the transition — works for any theme or view change.',
+  ],
+  [
+    'theme / onChange',
+    "'light' | 'dark'",
+    '—',
+    'Optional shorthand for light/dark toggles (compatible with 1.0.x).',
   ],
   [
     'effect',
@@ -157,7 +353,7 @@ const props = [
     "'bottom'",
     'Start at an edge or corner. Click pulls the page inward at the pointer, then springs back as light spreads outward.',
   ],
-  ['duration', 'number', '1650', 'Transition length in milliseconds.'],
+  ['duration', 'number', '1800', 'Transition length in milliseconds.'],
   [
     'springStrength',
     'number',
@@ -169,6 +365,12 @@ const props = [
     'boolean',
     'true',
     'Trace text and borders with light as the theme changes. Turn off to reduce GPU work.',
+  ],
+  [
+    'embedFonts',
+    'boolean',
+    'true',
+    'Inline loaded web fonts into snapshots so typography never flickers.',
   ],
   [
     'particles',
@@ -496,13 +698,19 @@ function Contents() {
 }
 
 function Docs({ config }) {
+  const guides = frameworkGuides(config)
   return (
     <div className="guide">
       <Contents />
       <article className="docs">
         <section id="install">
           <h2>Installation</h2>
-          <p>LightRipple requires React and React DOM 18 or later.</p>
+          <p>
+            Use <code>theme-switch-light-ripple</code> for React 18+ (includes{' '}
+            <code>&lt;LightRipple&gt;</code> and <code>lightRipple</code>), or{' '}
+            <code>theme-switch-light-ripple/core</code> for Astro, Vue, Svelte
+            and vanilla JS with zero React dependency.
+          </p>
           <Tabs defaultValue="npm" className="installation">
             <TabsList aria-label="Package manager">
               <TabsTrigger value="npm">npm</TabsTrigger>
@@ -520,24 +728,42 @@ function Docs({ config }) {
         <section id="usage">
           <h2>Usage</h2>
           <p>
-            Place the button inside a full-page wrapper with a{' '}
-            <code>data-theme</code> attribute. This example follows your{' '}
+            Pick your framework below. Every example follows your{' '}
             <a href="#preview">preview settings</a>.
           </p>
-          <Code file="App.jsx" text={usage(config)} />
-          <p>
-            Define both themes in CSS. Keep the layout the same so the text
-            stays in place during the transition.
-          </p>
-          <Code file="theme.css" text={cssText} />
+          <Tabs defaultValue="react" className="installation">
+            <TabsList aria-label="Framework">
+              {guides.map((guide) => (
+                <TabsTrigger key={guide.id} value={guide.id}>
+                  {guide.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            {guides.map((guide) => (
+              <TabsContent key={guide.id} value={guide.id}>
+                <p>{guide.note}</p>
+                <Code file={guide.file} text={guide.code} />
+                {guide.css && (
+                  <>
+                    <p>
+                      Define both themes in CSS. Keep the layout the same so the
+                      text stays in place during the transition.
+                    </p>
+                    <Code file="theme.css" text={guide.css} />
+                  </>
+                )}
+              </TabsContent>
+            ))}
+          </Tabs>
         </section>
         <Separator />
         <section id="props">
-          <h2>Props</h2>
+          <h2>Props &amp; API</h2>
           <p>
-            LightRipple renders a button and handles clicks internally. You can
-            pass native button props such as <code>className</code>,{' '}
-            <code>disabled</code> and <code>aria-label</code>.
+            <code>&lt;LightRipple&gt;</code> renders a button and handles clicks
+            internally. You can pass native button props such as{' '}
+            <code>className</code>, <code>disabled</code> and{' '}
+            <code>aria-label</code>.
           </p>
           <div className="table-frame">
             <Table>
@@ -564,23 +790,63 @@ function Docs({ config }) {
               </TableBody>
             </Table>
           </div>
+          <p>
+            <code>lightRipple(update, options?)</code> wraps any synchronous or
+            async update in the same WebGL transition — ideal for multi-theme
+            menus, non-React frameworks, tabs or layout changes. It accepts all
+            visual options above (<code>effect</code>, <code>palette</code>,{' '}
+            <code>direction</code>, <code>duration</code>,{' '}
+            <code>springStrength</code>, <code>edgeLight</code>,{' '}
+            <code>particles</code>).
+          </p>
+          <div className="table-frame">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {['Option', 'Type', 'Default', 'Description'].map((t) => (
+                    <TableHead key={t}>{t}</TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {transitionOptions.map(([name, type, value, note]) => (
+                  <TableRow key={name}>
+                    <TableCell>
+                      <code>{name}</code>
+                    </TableCell>
+                    <TableCell>
+                      <code>{type}</code>
+                    </TableCell>
+                    <TableCell>{value}</TableCell>
+                    <TableCell>{note}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </section>
         <Separator />
         <section id="support">
           <h2>Browser support</h2>
           <p>
-            LightRipple uses WebGL to distort a snapshot of the visible page. If
-            the browser cannot render it, the theme fades in or changes
-            immediately. Reduced motion skips the animation.
+            LightRipple uses WebGL to distort a snapshot of the visible page
+            (including full <code>&lt;html&gt;</code> roots and same-origin{' '}
+            <code>&lt;canvas&gt;</code> elements). If the browser cannot render
+            it, the theme fades in or changes immediately. Reduced motion skips
+            the animation.
           </p>
           <p>
-            External fonts, cross-origin images, video and canvas content can
-            look different or disappear during the transition. Mark sticky
-            headers with <code>data-ripple-sticky</code> to keep them in place.
+            Loaded web fonts and same-origin <code>&lt;canvas&gt;</code>{' '}
+            elements are embedded automatically (cached in memory). Cross-origin
+            assets without CORS and video can still look different during the
+            transition. Mark sticky headers with <code>data-ripple-sticky</code>{' '}
+            to keep them in place, or omit nodes with{' '}
+            <code>data-ripple-exclude</code>.
           </p>
           <p>
-            Hold Shift while clicking the theme button to preview the effect at
-            one-third speed.
+            Hold Shift while clicking the theme button (or pass{' '}
+            <code>event: e</code> / <code>slow: true</code> to{' '}
+            <code>lightRipple</code>) to preview the effect at one-third speed.
           </p>
         </section>
       </article>
@@ -675,8 +941,8 @@ function App() {
             </CopyButton>
             <h1>LightRipple</h1>
             <p>
-              A React theme switch with flowing light, particles and real-time
-              refraction.
+              An animated theme transition with flowing light, particles and
+              real-time refraction for React, Next.js, Astro, Vue and Svelte.
             </p>
             <div className="actions">
               <LightRipple
