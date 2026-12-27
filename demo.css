@@ -83,6 +83,7 @@
   background: var(--background);
   min-height: 100vh;
   line-height: 1.55;
+  overflow-x: clip;
 }
 .site[data-theme='dark'] {
   color-scheme: dark;
@@ -187,6 +188,7 @@ footer a:hover {
   opacity: var(--mist);
   top: 4%;
   height: 99%;
+  contain: layout style;
   mask-image: linear-gradient(
     to bottom,
     transparent,
@@ -194,6 +196,20 @@ footer a:hover {
     #000 74%,
     transparent 100%
   );
+}
+.ribbon-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ribbons[data-animated] .ribbon-layer {
+  will-change: transform;
+  backface-visibility: hidden;
+}
+.ribbon-wave {
+  transform-origin: 50% 80.37%;
 }
 .intro {
   position: absolute;
@@ -526,6 +542,9 @@ output {
 .guide aside a:hover {
   color: var(--foreground);
 }
+.docs {
+  min-width: 0;
+}
 .docs section {
   padding: 44px 0;
 }
@@ -551,12 +570,30 @@ output {
   border-radius: 5px;
   padding: 1px 4px;
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .docs p a {
   text-decoration: underline;
   text-underline-offset: 3px;
   color: var(--foreground);
   margin: 0 3px;
+}
+.installation,
+.installation [data-slot='tabs-content'] {
+  min-width: 0;
+  max-width: 100%;
+}
+.installation [data-slot='tabs-list'] {
+  max-width: 100%;
+  overflow-x: auto;
+  justify-content: flex-start;
+  scrollbar-width: none;
+}
+.installation [data-slot='tabs-list']::-webkit-scrollbar {
+  display: none;
+}
+.installation [data-slot='tabs-trigger'] {
+  flex: none;
 }
 .installation .codebox {
   margin: 6px 0 0;
@@ -566,7 +603,11 @@ output {
   border: 1px solid var(--border);
   border-radius: 10px;
   overflow: hidden;
+  max-width: 100%;
   margin: 20px 0;
+}
+.table-frame {
+  overflow-x: auto;
 }
 .table-frame th {
   font-weight: 500;
@@ -625,6 +666,8 @@ output {
   font-size: 13px;
   line-height: 1.8;
   overflow-x: auto;
+  min-width: 0;
+  flex: 1;
   tab-size: 2;
 }
 .string {
@@ -689,6 +732,8 @@ footer a {
     text-align: right;
     color: var(--muted-foreground);
     font-size: 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .table-frame tbody td:nth-child(3)::before {
     content: 'Default ';

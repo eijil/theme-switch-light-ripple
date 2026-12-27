@@ -29,11 +29,56 @@ function normalizeFontName(name) {
   return (name || '').replace(/^['"]|['"]$/g, '').trim().toLowerCase()
 }
 
-function normalizeUnicodeRange(range) {
-  return (range || '')
-    .toLowerCase()
-    .replace(/\s+/g, '')
-    .replace(/(u\+|-)0+([0-9a-f])/g, '$1$2')
+function parseUnicodeRange(range) {
+  if (!range) return null
+  const intervals = []
+  for (const raw of range.split(',')) {
+    const token = raw.trim().toLowerCase()
+    if (!token.startsWith('u+')) continue
+    const body = token.slice(2)
+    if (body.includes('?')) {
+      const start = parseInt(body.replace(/\?/g, '0'), 16)
+      const end = parseInt(body.replace(/\?/g, 'f'), 16)
+      if (!Number.isNaN(start) && !Number.isNaN(end)) {
+        intervals.push([start, end])
+      }
+    } else if (body.includes('-')) {
+      const [a, b] = body.split('-')
+      const start = parseInt(a, 16)
+      const end = parseInt(b, 16)
+      if (!Number.isNaN(start) && !Number.isNaN(end)) {
+        intervals.push([start, end])
+      }
+    } else {
+      const cp = parseInt(body, 16)
+      if (!Number.isNaN(cp)) intervals.push([cp, cp])
+    }
+  }
+  return intervals.length ? intervals : null
+}
+
+function getUsedCodePoints(root) {
+  const text = (root?.textContent || '').slice(0, 60000)
+  const points = new Set()
+  for (let i = 0; i < text.length; i++) {
+    const cp = text.codePointAt(i)
+    if (cp > 0xffff) i++
+    if (cp > 0x20) points.add(cp)
+  }
+  return Array.from(points)
+}
+
+function rangeMatchesCodePoints(rangeStr, codePoints) {
+  if (!rangeStr || !codePoints?.length) return true
+  const intervals = parseUnicodeRange(rangeStr)
+  if (!intervals) return true
+  for (let i = 0; i < codePoints.length; i++) {
+    const cp = codePoints[i]
+    for (let j = 0; j < intervals.length; j++) {
+      if (cp >= intervals[j][0] && cp <= intervals[j][1]) return true
+    }
+  }
+  return false
 }
 
 function parseWeightRange(weight) {
@@ -59,7 +104,6 @@ function getLoadedFonts() {
       style: (face.style || 'normal').toLowerCase(),
       weight: parseWeightRange(face.weight),
       weightRaw: (face.weight || '400').trim(),
-      unicodeRange: normalizeUnicodeRange(face.unicodeRange),
     })
   }
   return loaded
@@ -67,12 +111,24 @@ function getLoadedFonts() {
 
 function extractUnicodeRange(rule) {
   const prop = rule.style.getPropertyValue('unicode-range')
-  if (prop) return normalizeUnicodeRange(prop)
+  if (prop) return prop.trim()
   const match = rule.cssText.match(/unicode-range\s*:\s*([^;}]+)/i)
-  return match ? normalizeUnicodeRange(match[1]) : ''
+  return match ? match[1].trim() : ''
 }
 
-function isFontRuleLoaded(rule, loadedFonts) {
+function extractPrimaryFontUrl(cssText, baseHref) {
+  const match = cssText.match(/url\(\s*(['"]?)([^'")]+)\1\s*\)/)
+  if (!match) return ''
+  const raw = match[2].trim()
+  if (!raw || raw.startsWith('data:') || raw.startsWith('blob:')) return raw
+  try {
+    return new URL(raw, baseHref).href
+  } catch {
+    return raw
+  }
+}
+
+function isFontRuleRelevant(rule, loadedFonts, codePoints) {
   if (!loadedFonts.length) return false
   const family = normalizeFontName(rule.style.getPropertyValue('font-family'))
   if (!family) return false
@@ -82,14 +138,16 @@ function isFontRuleLoaded(rule, loadedFonts) {
   const weight = parseWeightRange(
     rule.style.getPropertyValue('font-weight') || '400',
   )
+  const matchesLoaded = loadedFonts.some(
+    (face) =>
+      face.family === family &&
+      face.style === style &&
+      weightsOverlap(weight, face.weight),
+  )
+  if (!matchesLoaded) return false
   const range = extractUnicodeRange(rule)
-  return loadedFonts.some((face) => {
-    if (face.family !== family) return false
-    if (face.style !== style) return false
-    if (!weightsOverlap(weight, face.weight)) return false
-    if (range && face.unicodeRange && face.unicodeRange !== range) return false
-    return true
-  })
+  if (!rangeMatchesCodePoints(range, codePoints)) return false
+  return { family, style, weight, range }
 }
 
 function fetchFontDataUrl(absUrl) {
@@ -121,30 +179,67 @@ function fetchExternalSheet(href) {
   return task
 }
 
-async function inlineFontRule(cssText, baseHref) {
+async function inlineFontRule(cssText, baseHref, mergedWeight) {
   const urlPattern = /url\(\s*(['"]?)([^'")]+)\1\s*\)/g
   const matches = Array.from(cssText.matchAll(urlPattern))
-  if (!matches.length) return cssText
-  const replacements = await Promise.all(
-    matches.map(async (match) => {
-      const raw = match[2].trim()
-      if (!raw || raw.startsWith('data:') || raw.startsWith('blob:')) {
-        return match[0]
-      }
-      try {
-        const absUrl = new URL(raw, baseHref).href
-        const dataUrl = await fetchFontDataUrl(absUrl)
-        return dataUrl ? `url("${dataUrl}")` : match[0]
-      } catch {
-        return match[0]
-      }
-    }),
-  )
-  let index = 0
-  return cssText.replace(urlPattern, () => replacements[index++])
+  let out = cssText
+  if (matches.length) {
+    const replacements = await Promise.all(
+      matches.map(async (match) => {
+        const raw = match[2].trim()
+        if (!raw || raw.startsWith('data:') || raw.startsWith('blob:')) {
+          return match[0]
+        }
+        try {
+          const absUrl = new URL(raw, baseHref).href
+          const dataUrl = await fetchFontDataUrl(absUrl)
+          return dataUrl ? `url("${dataUrl}")` : match[0]
+        } catch {
+          return match[0]
+        }
+      }),
+    )
+    let index = 0
+    out = out.replace(urlPattern, () => replacements[index++])
+  }
+  if (mergedWeight) {
+    const weightValue =
+      mergedWeight[0] === mergedWeight[1]
+        ? String(mergedWeight[0])
+        : `${mergedWeight[0]} ${mergedWeight[1]}`
+    if (/font-weight\s*:/i.test(out)) {
+      out = out.replace(
+        /font-weight\s*:\s*[^;}]+/i,
+        `font-weight: ${weightValue}`,
+      )
+    } else {
+      out = out.replace(/\}\s*$/, `; font-weight: ${weightValue}; }`)
+    }
+  }
+  return out.replace(/font-display\s*:\s*[^;}\s]+/gi, 'font-display: block')
 }
 
-function viewportRules(rules, baseHref, fontTasks, loadedFonts) {
+// Keep base64 font payloads unescaped (RFC 2397 allows [A-Za-z0-9+/=] verbatim)
+// so Safari/Chrome avoid percent-decoding hundreds of KB of %2B/%2F/%3D.
+function encodeSerializedStyle(serialized) {
+  const dataUriRe = /data:[a-z0-9.+-]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/gi
+  let result = ''
+  let lastIndex = 0
+  for (const match of serialized.matchAll(dataUriRe)) {
+    const idx = match.index
+    if (idx > lastIndex) {
+      result += encodeURIComponent(serialized.slice(lastIndex, idx))
+    }
+    result += match[0]
+    lastIndex = idx + match[0].length
+  }
+  if (lastIndex < serialized.length) {
+    result += encodeURIComponent(serialized.slice(lastIndex))
+  }
+  return result
+}
+
+function viewportRules(rules, baseHref, fontCollector, loadedFonts, codePoints) {
   return Array.from(rules, (rule) => {
     if (
       typeof CSSImportRule !== 'undefined' &&
@@ -155,8 +250,9 @@ function viewportRules(rules, baseHref, fontTasks, loadedFonts) {
         const inner = viewportRules(
           rule.styleSheet.cssRules,
           rule.styleSheet.href || baseHref,
-          fontTasks,
+          fontCollector,
           loadedFonts,
+          codePoints,
         )
         return rule.layerName ? `@layer ${rule.layerName} { ${inner} }` : inner
       } catch {
@@ -164,25 +260,59 @@ function viewportRules(rules, baseHref, fontTasks, loadedFonts) {
       }
     }
     if (
-      fontTasks &&
+      fontCollector &&
       typeof CSSFontFaceRule !== 'undefined' &&
       rule instanceof CSSFontFaceRule
     ) {
-      if (!isFontRuleLoaded(rule, loadedFonts)) return ''
-      const token = `__LR_FONT_${fontTasks.length}__`
-      fontTasks.push({ token, promise: inlineFontRule(rule.cssText, baseHref) })
+      const info = isFontRuleRelevant(rule, loadedFonts, codePoints)
+      if (!info) return ''
+      const absUrl = extractPrimaryFontUrl(rule.cssText, baseHref)
+      const dedupeKey = absUrl
+        ? `${info.family}|${info.style}|${absUrl}`
+        : null
+      if (dedupeKey && fontCollector.byKey.has(dedupeKey)) {
+        // Merge duplicate @font-face rules pointing to the exact same variable font URL
+        // (e.g. Google Fonts emitting separate 400/500/600/700 blocks for one woff2).
+        const existing = fontCollector.byKey.get(dedupeKey)
+        existing.weight = [
+          Math.min(existing.weight[0], info.weight[0]),
+          Math.max(existing.weight[1], info.weight[1]),
+        ]
+        return ''
+      }
+      const token = `__LR_FONT_${fontCollector.items.length}__`
+      const entry = {
+        token,
+        cssText: rule.cssText,
+        baseHref,
+        weight: info.weight,
+      }
+      fontCollector.items.push(entry)
+      if (dedupeKey) fontCollector.byKey.set(dedupeKey, entry)
       return token
     }
     if (rule instanceof CSSMediaRule)
       return matchMedia(rule.conditionText).matches
-        ? viewportRules(rule.cssRules, baseHref, fontTasks, loadedFonts)
+        ? viewportRules(
+            rule.cssRules,
+            baseHref,
+            fontCollector,
+            loadedFonts,
+            codePoints,
+          )
         : ''
     if (
       typeof CSSSupportsRule !== 'undefined' &&
       rule instanceof CSSSupportsRule
     )
       return CSS.supports(rule.conditionText)
-        ? viewportRules(rule.cssRules, baseHref, fontTasks, loadedFonts)
+        ? viewportRules(
+            rule.cssRules,
+            baseHref,
+            fontCollector,
+            loadedFonts,
+            codePoints,
+          )
         : ''
     if (
       typeof CSSLayerBlockRule !== 'undefined' &&
@@ -191,8 +321,9 @@ function viewportRules(rules, baseHref, fontTasks, loadedFonts) {
       const inner = viewportRules(
         rule.cssRules,
         baseHref,
-        fontTasks,
+        fontCollector,
         loadedFonts,
+        codePoints,
       )
       return rule.name
         ? `@layer ${rule.name} { ${inner} }`
@@ -226,7 +357,7 @@ function getStyleSignature(embedFonts, loadedFonts) {
   if (embedFonts) {
     parts.push(
       loadedFonts
-        .map((f) => `${f.family}|${f.style}|${f.weightRaw}|${f.unicodeRange}`)
+        .map((f) => `${f.family}|${f.style}|${f.weightRaw}`)
         .join(';'),
     )
   }
@@ -241,7 +372,7 @@ function sameInlineTexts(a, b) {
   return true
 }
 
-function collectEncodedStyle(embedFonts) {
+function collectEncodedStyle(embedFonts, textSource) {
   const loadedFonts = embedFonts ? getLoadedFonts() : []
   const sig = getStyleSignature(embedFonts, loadedFonts)
   const cached = styleCaches.get(embedFonts)
@@ -253,14 +384,23 @@ function collectEncodedStyle(embedFonts) {
     return cached.promise
   }
 
+  const codePoints = embedFonts
+    ? getUsedCodePoints(textSource || document.body)
+    : null
   const promise = (async () => {
-    const fontTasks = embedFonts ? [] : null
+    const fontCollector = embedFonts ? { items: [], byKey: new Map() } : null
     const sheetTexts = await Promise.all(
       Array.from(document.styleSheets, async (sheet) => {
         if (sheet.disabled) return ''
         const baseHref = sheet.href || location.href
         try {
-          return viewportRules(sheet.cssRules, baseHref, fontTasks, loadedFonts)
+          return viewportRules(
+            sheet.cssRules,
+            baseHref,
+            fontCollector,
+            loadedFonts,
+            codePoints,
+          )
         } catch {
           if (!sheet.href) return ''
           const raw = await fetchExternalSheet(sheet.href)
@@ -271,8 +411,9 @@ function collectEncodedStyle(embedFonts) {
             return viewportRules(
               parsed.cssRules,
               baseHref,
-              fontTasks,
+              fontCollector,
               loadedFonts,
+              codePoints,
             )
           } catch {
             return embedFonts ? inlineFontRule(raw, baseHref) : ''
@@ -282,17 +423,21 @@ function collectEncodedStyle(embedFonts) {
     )
     let css =
       sheetTexts.join('\n') +
-      '\n*{animation:none!important;transition:none!important}'
-    if (fontTasks?.length) {
-      const resolved = await Promise.all(fontTasks.map((item) => item.promise))
-      fontTasks.forEach((item, i) => {
+      '\n*{animation:none!important;transition:none!important;-webkit-text-size-adjust:100%!important;text-size-adjust:100%!important}'
+    if (fontCollector?.items.length) {
+      const resolved = await Promise.all(
+        fontCollector.items.map((item) =>
+          inlineFontRule(item.cssText, item.baseHref, item.weight),
+        ),
+      )
+      fontCollector.items.forEach((item, i) => {
         css = css.replace(item.token, () => resolved[i])
       })
     }
     const styleEl = document.createElement('style')
     styleEl.textContent = css
     const serialized = new XMLSerializer().serializeToString(styleEl)
-    return encodeURIComponent(serialized)
+    return encodeSerializedStyle(serialized)
   })()
 
   styleCaches.set(embedFonts, {
@@ -312,7 +457,7 @@ function scheduleWarmCache() {
   if (warmScheduled || typeof document === 'undefined') return
   warmScheduled = true
   const run = () => {
-    void collectEncodedStyle(true).catch(() => {})
+    void collectEncodedStyle(true, document.body).catch(() => {})
   }
   const idle = () => {
     if (typeof requestIdleCallback === 'function') {
@@ -371,6 +516,97 @@ function repositionSticky(sourceRoot, copyRoot, refRect) {
     node.style.left = box.left - refRect.left + 'px'
     node.style.width = box.width + 'px'
   })
+}
+
+// Prune completely offscreen block subtrees before SVG serialization so the
+// browser does not lay out or rasterize thousands of pixels clipped outside
+// the viewport (including offscreen tables, code blocks, and SVG filters).
+function pruneOffscreen(sourceRoot, copyRoot, bounds) {
+  const keepAncestors = new WeakSet()
+  sourceRoot
+    .querySelectorAll('[data-ripple-sticky],canvas')
+    .forEach((node) => {
+      let cur = node
+      while (cur && cur !== sourceRoot) {
+        keepAncestors.add(cur)
+        cur = cur.parentElement
+      }
+    })
+
+  const margin = 96
+  const topEdge = bounds.top - margin
+  const bottomEdge = bounds.bottom + margin
+
+  function walk(srcParent, dstParent, depth) {
+    if (depth > 4) return
+    const srcChildren = srcParent.children
+    const dstChildren = dstParent.children
+    if (!srcChildren.length || srcChildren.length !== dstChildren.length) return
+    const parentDisplay = getComputedStyle(srcParent).display
+    const isBlockFlow =
+      parentDisplay === 'block' || parentDisplay === 'flow-root'
+
+    for (let i = 0; i < srcChildren.length; i++) {
+      const src = srcChildren[i]
+      const dst = dstChildren[i]
+      const tag = src.tagName
+      if (
+        tag === 'STYLE' ||
+        tag === 'LINK' ||
+        tag === 'SCRIPT' ||
+        tag === 'IFRAME' ||
+        src.hasAttribute('data-ripple-exclude') ||
+        src.hasAttribute('data-ripple-sticky') ||
+        keepAncestors.has(src)
+      ) {
+        continue
+      }
+      const rect = src.getBoundingClientRect()
+      if (!rect.width && !rect.height) continue
+      const cs = getComputedStyle(src)
+      if (cs.position === 'fixed' || cs.position === 'sticky') continue
+
+      if (rect.top > bottomEdge && isBlockFlow) {
+        // Below the viewport in normal block flow: safe to hide/empty without
+        // shifting anything above.
+        dst.textContent = ''
+        dst.style.display = 'none'
+        continue
+      }
+      if (
+        rect.bottom < topEdge &&
+        isBlockFlow &&
+        rect.height > 0 &&
+        (cs.overflow !== 'visible' ||
+          ((parseFloat(cs.paddingTop) > 0 ||
+            parseFloat(cs.borderTopWidth) > 0) &&
+            (parseFloat(cs.paddingBottom) > 0 ||
+              parseFloat(cs.borderBottomWidth) > 0)))
+      ) {
+        // Above the viewport in normal block flow with non-collapsing edges:
+        // preserve exact vertical space while dropping heavy inner DOM.
+        dst.textContent = ''
+        dst.style.boxSizing = 'border-box'
+        dst.style.height = rect.height + 'px'
+        dst.style.minHeight = rect.height + 'px'
+        dst.style.overflow = 'hidden'
+        continue
+      }
+      if (
+        rect.bottom > topEdge &&
+        rect.top < bottomEdge &&
+        src.children.length > 0 &&
+        (cs.display === 'block' ||
+          cs.display === 'flow-root' ||
+          cs.display === 'grid' ||
+          cs.display === 'flex')
+      ) {
+        walk(src, dst, depth + 1)
+      }
+    }
+  }
+
+  walk(sourceRoot, copyRoot, 0)
 }
 
 function collectScrollEntries(sourceRoot) {
@@ -458,6 +694,7 @@ function buildSnapshotRoot(element, bounds) {
     head.append(styleSlot)
     const bodyCopy = document.body.cloneNode(true)
     applyScrollEntries(bodyCopy, scrollEntries)
+    pruneOffscreen(document.body, bodyCopy, bounds)
     bodyCopy
       .querySelectorAll('script,iframe,[data-ripple-exclude]')
       .forEach((n) => n.remove())
@@ -471,6 +708,8 @@ function buildSnapshotRoot(element, bounds) {
       padding: '0',
       overflow: 'clip',
       position: 'relative',
+      webkitTextSizeAdjust: '100%',
+      textSizeAdjust: '100%',
     })
     if (window.scrollX || window.scrollY) {
       Object.assign(bodyCopy.style, {
@@ -487,6 +726,7 @@ function buildSnapshotRoot(element, bounds) {
   const copy = element.cloneNode(true)
   copy.setAttribute('data-lr-root', '')
   applyScrollEntries(copy, scrollEntries)
+  pruneOffscreen(element, copy, bounds)
   copy
     .querySelectorAll('script,iframe,[data-ripple-exclude]')
     .forEach((n) => n.remove())
@@ -495,7 +735,7 @@ function buildSnapshotRoot(element, bounds) {
   const base = getComputedStyle(element)
   viewport.append(styleSlot, copy)
   const rect = element.getBoundingClientRect()
-  viewport.style.cssText = `position:relative;overflow:clip;width:${w}px;height:${h}px;margin:0;padding:0;border:0`
+  viewport.style.cssText = `position:relative;overflow:clip;width:${w}px;height:${h}px;margin:0;padding:0;border:0;-webkit-text-size-adjust:100%;text-size-adjust:100%`
   for (const prop of [
     'fontFamily',
     'fontSize',
@@ -547,7 +787,7 @@ function getSvgMetrics(bounds, scale) {
 
 async function decodeSnapshotRoot(root, metrics, encodedStyle) {
   const body = new XMLSerializer().serializeToString(root)
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${metrics.imageWidth}" height="${metrics.imageHeight}" ${metrics.viewBox} style="font-size:${metrics.rootFontSize}"><foreignObject width="${metrics.w}" height="${metrics.h}">${body}</foreignObject></svg>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${metrics.imageWidth}" height="${metrics.imageHeight}" ${metrics.viewBox} style="font-size:${metrics.rootFontSize};-webkit-text-size-adjust:100%;text-size-adjust:100%"><foreignObject width="${metrics.w}" height="${metrics.h}">${body}</foreignObject></svg>`
   let encoded = encodeURIComponent(svg)
   if (encoded.includes(ENCODED_STYLE_TOKEN)) {
     encoded = encoded.replace(ENCODED_STYLE_TOKEN, () => encodedStyle)
@@ -585,7 +825,7 @@ async function captureAttributePair(
   const encodedSvgs = values.map((val) => {
     targetCopy.setAttribute(attr, val)
     const body = serializer.serializeToString(root)
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${metrics.imageWidth}" height="${metrics.imageHeight}" ${metrics.viewBox} style="font-size:${metrics.rootFontSize}"><foreignObject width="${metrics.w}" height="${metrics.h}">${body}</foreignObject></svg>`
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${metrics.imageWidth}" height="${metrics.imageHeight}" ${metrics.viewBox} style="font-size:${metrics.rootFontSize};-webkit-text-size-adjust:100%;text-size-adjust:100%"><foreignObject width="${metrics.w}" height="${metrics.h}">${body}</foreignObject></svg>`
     let encoded = encodeURIComponent(svg)
     if (encoded.includes(ENCODED_STYLE_TOKEN)) {
       encoded = encoded.replace(ENCODED_STYLE_TOKEN, () => encodedStyle)
@@ -901,7 +1141,7 @@ export function runRipple(
 
   return (async () => {
     try {
-      const encodedStylePromise = collectEncodedStyle(embedFonts)
+      const encodedStylePromise = collectEncodedStyle(embedFonts, page)
 
       // Fast path: single DOM clone + parallel SVG decode (e.g. <LightRipple theme onChange>).
       if (
